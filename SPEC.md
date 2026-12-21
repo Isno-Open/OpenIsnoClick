@@ -1,0 +1,154 @@
+# OpenIsnoClick : spécification
+
+Brouillon à relire, 21/12/2026. Rien n'est codé ; le dépôt n'est pas créé.
+
+## 1. Le but
+
+On branche une carte Click sur le connecteur mikroBUS d'une carte ISNO (la Super), on la choisit dans les réglages, et elle fonctionne dans le firmware qui tourne : ses mesures arrivent dans Home Assistant, son écran affiche ce qu'on a décrit. Sans écrire de code propre à la carte, sans nouvelle version du firmware pour une nouvelle Click.
+
+Firmwares concernés : OpenProfalux (volets, portails), OpenXtraflame (poêles), OpenRFTest (banc radio, écran seulement, coupé par défaut).
+
+## 2. Ce qui existe déjà, et ce qu'on en reprend
+
+| Projet | Ce qu'on reprend | Ce qu'on écarte |
+|---|---|---|
+| **Zephyr** (devicetree, 44 « shields » mikroe) | La séparation en trois couches : connecteur de la carte hôte, assemblage de la Click, pilote de puce. Une Click n'a pas de code, elle référence des pilotes. L'OLED C Click y est déjà décrite valeur par valeur. Une unité imposée par canal de mesure. | L'outil lui-même (devicetree, Kconfig) : nos firmwares sont en ESP-IDF. |
+| **ESPHome** | Tout valider à la construction, puis engendrer le code. Les dépendances déclarées. Le vocabulaire Home Assistant en liste fermée. L'idée de `SensorKind` : un nom qui fixe classe, unité et précision. | La lambda C++ dans le YAML (du code par carte), l'unité en texte libre, le firmware entièrement engendré. |
+| **Home Assistant** | Le modèle d'entité (`device_class`, `state_class`, unité), la découverte MQTT par appareil, la forme des cartes de tableau de bord (un `type` fixe le rendu, seul le contenu varie). | Jinja (non embarquable) ; la tolérance aux unités hors classe (chez HA un avertissement, chez nous une erreur de construction). |
+| **Tasmota** | Le descripteur d'écran déclaratif (uDisplay) ; la liaison déclarative widget vers valeur avec un format. | La détection par adresse I2C, ambiguë ; les numéros magiques des modèles GPIO ; la logique à l'exécution sans validation ; Berry. |
+| **LVGL** | Sa liaison de données libre (`lv_subject`, observateurs) comme jonction entité vers élément d'écran. | Le moteur XML, retiré du dépôt libre en 9.5.0 (février 2026), désormais payant. |
+| **ClickID / manifestes mikroBUS** | L'identification matérielle quand la Click porte la puce ; la description de l'état des broches. | Le manifeste comme source de vérité : il ne décrit aucune entité, seulement un pilote Linux. Projet peu actif. |
+| **WLED** (usermods) | L'enregistrement d'un module sans liste centrale à modifier ; des réglages rangés sous le nom du module. | Ses données sans schéma ni type. |
+| **OpenMQTTGateway** | Rien, sinon la découverte HA active par défaut. | Les entités recopiées dans un fichier central, 28 paramètres positionnels : l'anti-modèle de « une définition, un seul endroit ». |
+
+Ce qui n'existe nulle part et qu'on écrit : un composant ESP-IDF qui **s'ajoute à un firmware existant**, croise la carte hôte et la Click, et branche les entités par correspondance.
+
+## 3. Le modèle : tout est entité
+
+### 3.1 Chaque firmware déclare ses entités
+
+Dans son propre dépôt, un fichier `entities.json` validé par le schéma d'OpenIsnoClick :
+
+- **ce qu'il expose** : `radio.868.rssi`, `rx.last.protocol`, `shutter.<id>.position` pour OpenProfalux ; `stove.state`, `stove.room_temp`, `stove.power` pour OpenXtraflame ;
+- **ce qu'il sait consommer** : une entrée typée, par exemple pour OpenXtraflame `room_temperature` (classe `temperature`) qui peut servir de sonde d'ambiance à la consigne ; pour OpenProfalux, plus tard, une luminosité (`illuminance`) pour fermer au soleil.
+
+Cette déclaration est aussi la documentation du firmware : la boutique peut en tirer « compatible avec ».
+
+### 3.2 Chaque Click déclare ses entités
+
+Dans OpenIsnoClick, `clicks/<id>.json` :
+
+- **l'assemblage matériel** : les puces (`compatible` du pilote, adresse I2C ou CS SPI), les broches par **nom mikroBUS** (`PWM`, `RST`, `INT`…), la tension, le courant, l'état initial des broches ;
+- **les entités fournies** par un capteur : nom, classe, précision ;
+- **les entités consommées** par un écran : aucune en propre, c'est l'écran YAML qui les désigne (§ 5).
+
+```json
+{
+  "id": "sht40-click",
+  "chips": [{ "compatible": "sensirion,sht4x", "bus": "i2c", "address": "0x44" }],
+  "power": { "rail": "3v3", "max_ma": 2 },
+  "provides": [
+    { "name": "temperature", "class": "temperature", "precision": 1 },
+    { "name": "humidity",    "class": "humidity",    "precision": 0 }
+  ]
+}
+```
+
+### 3.3 Le branchement se fait par correspondance
+
+- Une entité fournie par une Click **rejoint les entités du firmware** : elle part dans Home Assistant et peut s'afficher sur l'écran.
+- Si le firmware déclare une **entrée de la même classe**, il la propose dans ses réglages : « Utiliser la température du SHT40 comme sonde d'ambiance ? ». Jamais de branchement d'office d'une entrée qui agit sur un appareil.
+- Une Click et un firmware ne se connaissent pas. Une nouvelle Click marche dans tous les firmwares qui ont l'entrée correspondante ; un nouveau firmware profite de toutes les Click déclarées.
+
+## 4. Le vocabulaire et les unités
+
+- **Le vocabulaire est celui de Home Assistant** : `device_class`, `state_class`. Il vit **une seule fois**, dans un schéma JSON d'OpenIsnoClick, et un générateur en tire les énumérations C (firmwares) et TypeScript (interfaces). Aucune chaîne `"temperature"` écrite à la main.
+- **Une unité canonique par classe, imposée** (comme les canaux de Zephyr) : `temperature` en °C, `humidity` en %, `pressure` en hPa, `illuminance` en lx, `carbon_dioxide` en ppm. Une Click qui déclarerait une autre unité est **refusée à la construction**, ou passe par un convertisseur unique déclaré. La correspondance se fait alors sur la classe seule, sans risque de mélanger °C et °F.
+- La conversion d'affichage, si un utilisateur la veut, reste à Home Assistant.
+
+## 5. Les écrans, en YAML comme les cartes de Home Assistant
+
+Un écran se décrit en YAML, à la manière d'un tableau de bord HA : chaque élément a un `type` et se relie à une **entité**, du firmware ou d'une Click.
+
+```yaml
+screen: radio-live
+items:
+  - type: text
+    text: "ISNO"
+    at: [2, 1]
+  - type: graph
+    entity: radio.868.rssi
+    at: [0, 44]
+    size: [96, 24]
+    color: cyan
+    range: [-110, -30]
+  - type: text
+    text: "{rx.last.band} {rx.last.protocol}"
+    at: [2, 75]
+  - type: entity
+    entity: click.temperature
+    format: "%.1f °C"
+    at: [2, 85]
+```
+
+- **Peu de types**, chacun dessiné par un seul composant du moteur commun : `text`, `entity`, `graph`, `gauge`, `bar`, `shutter` (la fenêtre de volet), `icon`. Seul le contenu varie, jamais la forme (règle « un composant »).
+- **Pas de langage** : un format fixe (`format: "%.1f"`), des modèles `{entité}` dans les textes, et au plus des conditions simples (`color_if: { stove.alarm: red }`).
+- **Validé à la construction** contre un schéma, puis engendré en tables C. Rien n'est interprété à l'exécution.
+- **Le moteur** dessine par bandes (pas d'image entière en mémoire, comme l'écran actuel) ; la jonction entité vers élément suit le principe sujet-observateur de LVGL.
+- **Chaque firmware fournit ses écrans par défaut** (OpenProfalux : radio en direct, volet animé) ; l'utilisateur peut les remplacer.
+
+## 6. Ce qui se passe au branchement
+
+1. **À la construction** : le générateur lit `boards/<carte>.json` (le connecteur mikroBUS), les `clicks/*.json` et les écrans YAML, vérifie chaque Click contre le connecteur (broche présente, bus câblé, courant dans le budget, unité canonique) et engendre les tables C. Tous les pilotes déclarés sont compilés dans l'image.
+2. **Dans l'interface** : « Carte sur le mikroBUS : aucune / OLED C / SHT40 / … », la liste venant des Click compatibles avec la carte. Plus tard, la puce ClickID la reconnaît seule ; jamais de détection par adresse I2C.
+3. **Au démarrage** : le composant initialise la Click choisie, la lit au rythme déclaré, publie ses entités.
+4. **Vers Home Assistant** : découverte MQTT par appareil ; la Click apparaît comme sous-appareil du boîtier, ses entités comme composants. Une Click retirée est effacée.
+
+## 7. Les pilotes
+
+- **On n'écrit pas les pilotes de capteurs** : on reprend les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib) (MIT), qui couvrent SHT4x, BME680, BMP280, VEML7700. L'ancien dépôt UncleRus/esp-idf-lib est archivé.
+- On écrit un pilote seulement s'il n'existe nulle part (l'écran SSD1351, déjà écrit dans OpenProfalux, qui déménage ici).
+- Chaque pilote déclare ses entités **avec lui**, une seule fois ; découverte HA, écran, journal et interface en sont tirés.
+
+## 7 bis. Livraison des pilotes : des plugins chargés à la demande, depuis le catalogue du hub
+
+Décision d'Olivier, 21/12 : on n'embarque pas tous les pilotes dans le firmware, et on ne fait pas une image par combinaison carte + Click. Le pilote d'une Click est un **plugin**, chargé quand on la choisit (ou quand ClickID la reconnaît).
+
+- **Le format** : un module compilé à part, chargé par le chargeur de code d'Espressif (`elf_loader`, ESP32-S3), avec son adaptateur et le pilote de puce qu'il utilise.
+- **La distribution** : le **catalogue du hub** (registre ISNO, celui des firmwares, schéma `registry/entry.schema.json` d'isno-store, son propriétaire). Une entrée par plugin : la Click, la puce, la version, les firmwares et versions compatibles, l'empreinte.
+- **La sécurité** : un plugin est **signé** ; le firmware refuse un module non signé ou dont l'empreinte ne correspond pas au catalogue. L'ATECC de la Super peut porter la clef de vérification.
+- **La compatibilité** : chaque firmware expose une **interface de plugin versionnée** (les fonctions qu'un plugin peut appeler : bus, publication d'entités, journal) ; le catalogue ne propose que les plugins compatibles avec la version installée.
+- **L'expérience** : « Carte sur le mikroBUS : RJ45 » → le boîtier télécharge le plugin depuis le hub, le vérifie, le charge, et la carte fonctionne. Sans réinstaller le firmware.
+- **Détection automatique, seulement pour une Click connue** (déclarée dans OpenIsnoClick), jamais devinée :
+  1. ClickID si la carte porte la puce d'identification ;
+  2. sinon la **signature** déclarée de chaque Click connue : bus, adresse, registre d'identification et valeur attendue (par exemple le registre de version de la W5500, ou l'identifiant 0x60 d'un BME280), lus **en lecture seule** au démarrage ; jamais l'adresse I2C seule, que plusieurs puces partagent ;
+  3. sinon le choix manuel.
+
+  Une Click reconnue : le boîtier télécharge son plugin depuis le catalogue du hub, vérifie sa signature et le charge ; un pilote qui change le fonctionnement (l'Ethernet coupe le Wi-Fi) demande une confirmation d'un clic. Une carte présente mais **inconnue** est signalée comme telle (« carte non reconnue »), avec un renvoi vers la façon de la déclarer : rien n'est chargé.
+- **Étape intermédiaire possible** : tant que le chargeur n'est pas prêt, le premier pilote (Ethernet) peut vivre dans l'image ; son adaptateur sera le même une fois passé en plugin.
+
+## 8. Organisation
+
+- Dépôt public `Isno-Open/OpenIsnoClick`, licence MIT, intégré en sous-module par chaque firmware (comme `isno-ui`).
+- Il est **propriétaire** du schéma d'entités, du vocabulaire, des déclarations de Click, du moteur d'écran et du générateur. Les firmwares ne recopient rien.
+- La CI refuse : une Click invalide, une unité non canonique, un écran qui désigne une entité inexistante, une divergence du vocabulaire. Chaque contrôle a son témoin de mutation.
+
+## 9. Ordre de travail proposé
+
+Le plus simple d'abord (décision d'Olivier, 21/12) : capteurs et Ethernet n'ont besoin que d'une déclaration et d'un pilote qui existe déjà ; l'écran demande un moteur de dessin et des descriptions, il vient en dernier.
+
+1. Le schéma d'entités, le vocabulaire et le générateur ; `entities.json` d'OpenProfalux.
+2. **Ethernet par une Click RJ45** (pilote `esp_eth` d'ESP-IDF, puce SPI) : la Super passe sur le câble, le Wi-Fi s'efface. Annoncé « bientôt » sur la page de la Super le 21/12.
+3. Le premier capteur I2C (SHT40, pilote esp-idf-lib) et la découverte HA.
+4. OpenXtraflame (sonde d'ambiance).
+5. Le déménagement de l'écran OLED C (pilote SSD1351, moteur par bandes) depuis OpenProfalux, les écrans actuels réécrits en YAML, puis la vue de réception d'OpenRFTest (coupée par défaut).
+6. ClickID.
+
+## 10. Questions ouvertes
+
+1. **Tranché le 21/12 : des plugins chargés à la demande depuis le catalogue du hub (§ 7 bis).** Ancienne question, gardée pour mémoire : tous les pilotes dans l'image, sélection dans les réglages. Un pilote de capteur pèse 2 à 6 Ko, vingt capteurs environ 100 Ko. **Prérequis** : l'image d'OpenProfalux fait 1,38 Mo pour une partition d'application de 1,5 Mo, parce que la Super est construite avec la table 4 Mo commune (`partitions.csv`) au lieu de sa table 8 Mo déclarée (`isno-8mb.csv`, ignorée par `gen_board.py`). Passer la Super sur sa table 8 Mo, en vérifiant comment le launcher réécrit la table sur une carte déjà en service, avant d'ajouter des pilotes.
+2. **Moteur d'écran** : LVGL (polices, mémoire) ou notre moteur par bandes actuel, étendu ? Proposé : notre moteur, avec le principe sujet-observateur de LVGL ; la Super n'a pas de PSRAM.
+3. **Entités d'action** (un bouton sur une Click qui commande un volet) : maintenant ou plus tard ? Proposé : plus tard, capteurs et écrans d'abord.
+4. **Plusieurs fournisseurs de la même classe** (deux températures) : règle de choix déclarée, ou choix obligatoire dans les réglages ? Proposé : choix dans les réglages, jamais deviné.
+5. **Licences** : le vocabulaire HA et les descriptions Zephyr sont sous Apache 2.0, nos firmwares en GPL-3.0 ou MIT : vérifier qu'on peut reprendre la liste des classes (des faits, a priori sans problème) et s'inspirer des descriptions.
+6. **Format des déclarations de Click** : notre JSON (proposé), avec le manifeste ClickID en plus quand il existe, ou l'inverse.
