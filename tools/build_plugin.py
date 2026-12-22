@@ -147,17 +147,18 @@ def written(path, text):
     return path
 
 
-def glue_and_essay(click, vendor, out):
-    """La colle et l'essai : engendrés quand la déclaration suffit (`driver.read`), apportés par la Click sinon."""
-    own = g.CLICKS / (click["id"] + ".c")
+def glue_and_essay(click, vendor, out, own=True):
+    """La colle et l'essai : engendrés quand la déclaration suffit (`driver.read`), apportés par la Click sinon.
+    `own` faux : sans regarder si une colle existe déjà (index_drivers.py essaie le pilote, pas la Click)."""
+    handmade = g.CLICKS / (click["id"] + ".c")
     if "read" not in click["driver"]:
-        essay = ESSAYS / own.name
-        missing = [str(f.name) for f in (own, essay, essay.with_suffix(".mutations.sh")) if not f.exists()]
+        essay = ESSAYS / handmade.name
+        missing = [str(f.name) for f in (handmade, essay, essay.with_suffix(".mutations.sh")) if not f.exists()]
         if missing:
             raise g.Refused(["%s : sans « driver.read », il faut aussi %s" % (click["id"], ", ".join(missing))])
-        return own, essay
-    if own.exists():
-        raise g.Refused(["%s : « driver.read » ou %s, pas les deux" % (click["id"], own.name)])
+        return handmade, essay
+    if own and handmade.exists():
+        raise g.Refused(["%s : « driver.read » ou %s, pas les deux" % (click["id"], handmade.name)])
     folder = Path(out).resolve() / "generated"
     glue = generated_glue(click, vendor)
     facts = {"ID": '"%s"' % click["id"], "ADDRESS": click["chips"][0].get("address", -1), "COUNT": len(click["provides"]), "PERIOD_S": click["period_s"]}

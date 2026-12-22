@@ -101,7 +101,7 @@ Aucun pilote n'est dans le firmware. À chaque fusion sur `main`, la CI compile 
 
 Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses variables (44 octets pour l'Ambient 6), et la protection de la mémoire reste active.
 
-La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md).
+La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md). Une application le fera sans écrire de YAML : [app/README.md](app/README.md).
 
 **État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Restent le téléchargement par le firmware et le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
 
