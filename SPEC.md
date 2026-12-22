@@ -116,7 +116,8 @@ items:
 
 Décision d'Olivier, 21/12 : on n'embarque pas tous les pilotes dans le firmware, et on ne fait pas une image par combinaison carte + Click. Le pilote d'une Click est un **plugin**, chargé quand on la choisit (ou quand ClickID la reconnaît).
 
-- **Le format** : un module compilé à part, chargé par le chargeur de code d'Espressif (`elf_loader`, ESP32-S3), avec son adaptateur et le pilote de puce qu'il utilise.
+- **Le format** : un module compilé à part, **exécuté depuis la flash**, à une adresse fixe, sans être recopié en mémoire vive. Il n'a aucune variable globale modifiable (l'édition de liens le refuse) et n'appelle le firmware que par une table de fonctions versionnée. Essayé le 22/12 dans l'émulateur de l'ESP32-S3 : code, constantes, calcul et rappels du firmware fonctionnent, y compris après une écriture en flash. Pas encore sur une vraie carte.
+  Écarté : `elf_loader` d'Espressif, prévu d'abord. Sans PSRAM, il met le code en mémoire vive, qui manque déjà, et oblige à couper la protection mémoire (`ESP_SYSTEM_MEMPROT`).
 - **La distribution** : le **catalogue du hub** (registre ISNO, celui des firmwares, schéma `registry/entry.schema.json` d'isno-store, son propriétaire). Une entrée par plugin : la Click, la puce, la version, les firmwares et versions compatibles, l'empreinte.
 - **La sécurité** : un plugin est **signé** ; le firmware refuse un module non signé ou dont l'empreinte ne correspond pas au catalogue. L'ATECC de la Super peut porter la clef de vérification.
 - **La compatibilité** : chaque firmware expose une **interface de plugin versionnée** (les fonctions qu'un plugin peut appeler : bus, publication d'entités, journal) ; le catalogue ne propose que les plugins compatibles avec la version installée.
@@ -127,7 +128,7 @@ Décision d'Olivier, 21/12 : on n'embarque pas tous les pilotes dans le firmware
   3. sinon le choix manuel.
 
   Une Click reconnue : le boîtier télécharge son plugin depuis le catalogue du hub, vérifie sa signature et le charge ; un pilote qui change le fonctionnement (l'Ethernet coupe le Wi-Fi) demande une confirmation d'un clic. Une carte présente mais **inconnue** est signalée comme telle (« carte non reconnue »), avec un renvoi vers la façon de la déclarer : rien n'est chargé.
-- **Étape intermédiaire possible** : tant que le chargeur n'est pas prêt, le premier pilote (Ethernet) peut vivre dans l'image ; son adaptateur sera le même une fois passé en plugin.
+- **Pas d'étape intermédiaire** (décision d'Olivier, 22/12) : aucun pilote dans l'image, ni capteur, ni écran. L'écran OLED C devient un plugin lui aussi. Premier essai visé le jeudi 24/12.
 
 ## 8. Organisation
 
