@@ -184,11 +184,29 @@ def load_click(path, voc):
     for chip in click["chips"]:
         if (chip["bus"] == BUS_I2C) != ("address" in chip):
             errors.append("%s : « address » va avec le bus I2C, et seulement lui" % chip["compatible"])
+        sign = chip.get("signature")
+        if sign and chip["bus"] != BUS_I2C:
+            errors.append("%s : une signature se lit sur l'I2C" % chip["compatible"])
+        if sign and sign["value"] & ~sign["mask"]:
+            errors.append("%s : signature impossible, « value » a des bits hors de « mask »" % chip["compatible"])
     if ("provides" in click) != ("period_s" in click):
         errors.append("« period_s » va avec « provides » : le rythme de lecture des mesures")
     if errors:
         raise Refused(["%s : %s" % (path, m) for m in errors])
     return click
+
+
+def ambiguous(clicks):
+    """Deux Click qu'une même puce ferait reconnaître : la détection choisirait au hasard."""
+    signed = [(c["id"], c["chips"][0]) for c in clicks if "signature" in c["chips"][0]]
+    errors = []
+    for i, (a, ca) in enumerate(signed):
+        for b, cb in signed[i + 1:]:
+            sa, sb = ca["signature"], cb["signature"]
+            common = sa["mask"] & sb["mask"]
+            if ca["address"] == cb["address"] and sa["register"] == sb["register"] and (sa["value"] ^ sb["value"]) & common == 0:
+                errors.append("%s et %s : même signature, la détection ne saurait pas choisir" % (a, b))
+    return errors
 
 
 def load_clicks(voc):
@@ -198,6 +216,9 @@ def load_clicks(voc):
             clicks.append(load_click(path, voc))
         except Refused as r:
             errors += r.errors
+    if errors:
+        raise Refused(errors)
+    errors = ambiguous(clicks)
     if errors:
         raise Refused(errors)
     return clicks
@@ -347,6 +368,8 @@ def generate_c(doc, board, clicks, voc):
         out += ["    { %s, OIC_CLASS_%s, %s, %s }," % (c_str(i["name"]), c_name(i["class"]), c_str(i["label"]["fr"]), c_str(i["label"]["en"])) for i in doc["consumes"]]
         out += ["};"]
     out += ["", "typedef struct {", "    const char *id, *name, *mpn, *compatible;", "    uint8_t i2c_address;       /* 0 : pas sur l'I2C */",
+            "    uint8_t id_register;       /* la signature : registre lu, bits retenus, valeur attendue */",
+            "    uint16_t id_mask, id_value;   /* id_mask 0 : la Click ne se reconnaît pas seule, elle se choisit */",
             "    uint16_t period_s;", "    const oic_entity_t *entities;", "    size_t entity_count;", "} oic_click_t;", ""]
     for c in fits:
         if c.get("provides"):
@@ -358,9 +381,10 @@ def generate_c(doc, board, clicks, voc):
         out += ["static const oic_click_t OIC_CLICKS[OIC_CLICK_COUNT] = {"]
         for c in fits:
             table = "OIC_%s_ENTITIES" % c_name(c["id"])
-            out += ["    { %s, %s, %s, %s, 0x%02X, %d, %s, %d }," % (
+            sign = c["chips"][0].get("signature", {"register": 0, "mask": 0, "value": 0})
+            out += ["    { %s, %s, %s, %s, 0x%02X, 0x%02X, 0x%04X, 0x%04X, %d, %s, %d }," % (
                 c_str(c["id"]), c_str(c["name"]), c_str(c["mpn"]), c_str(c["chips"][0]["compatible"]),
-                c["chips"][0].get("address", 0), c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])))]
+                c["chips"][0].get("address", 0), sign["register"], sign["mask"], sign["value"], c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])))]
         out += ["};"]
     bus = linked_bus(board, BUS_I2C)
     if bus:

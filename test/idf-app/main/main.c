@@ -9,5 +9,5 @@ static void on_value(const oic_entity_t *e, float value, void *ctx) {
 }
 
 void app_main(void) {
-    ESP_ERROR_CHECK(oic_start(OIC_CLICKS[0].id, on_value, NULL));
+    ESP_ERROR_CHECK(oic_start(OIC_AUTO, on_value, NULL));
 }

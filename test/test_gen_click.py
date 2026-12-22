@@ -122,9 +122,22 @@ class Clicks(Base):
         self.bad(["chips", 0, "address"], 0x80, "hors borne")
         self.bad(["chips", 0, "bus"], "spi", "« address »")
         self.bad(["chips", 1], {"compatible": "a,b", "bus": "spi"}, "au plus 1")
+        self.bad(["chips", 0, "signature", "mask"], 0x00FF, "signature impossible")
         self.bad(["period_s"], None, "« period_s »")
         self.bad(["mpn"], "3444", "ne respecte pas")
         self.bad(["power", "rail"], "12v", "n'est pas dans")
+
+    def test_ambiguous_detection(self):
+        a = load(VEML)
+        b = edit(edit(a, ["id"], "b-click"), ["chips", 0, "signature"], {"register": 7, "mask": 0x00FF, "value": 0x0081})
+        self.assertIn("même signature", "\n".join(g.ambiguous([a, b])))
+        self.assertEqual(g.ambiguous([a, edit(b, ["chips", 0, "signature", "value"], 0x82)]), [])
+        self.assertEqual(g.ambiguous([a, edit(b, ["chips", 0, "address"], 0x11)]), [])
+        old, g.CLICKS = g.CLICKS, Path(self.tmp.name)
+        self.addCleanup(setattr, g, "CLICKS", old)
+        self.file("veml7700-click.yaml", a)
+        self.file("b-click.yaml", b)
+        self.refused(lambda: g.load_clicks(self.voc), "même signature")
 
     def test_connector(self):
         click = g.load_click(VEML, self.voc)
