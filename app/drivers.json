@@ -1,0 +1,3123 @@
+{
+ "repo": "MikroElektronika/mikrosdk_click_v2",
+ "commit": "5ba6a0493bebab00f9ec135eca3d885e6af70438",
+ "drivers": [
+  {
+   "slug": "6dofimu23",
+   "name": "6DOF IMU 23 Click",
+   "mpn": "MIKROE-5999",
+   "path": "clicks/6dofimu23/lib_c6dofimu23",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "c6dofimu23_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "9dof2",
+   "name": "9DOF 2 Click",
+   "mpn": "MIKROE-4128",
+   "path": "clicks/9dof2/lib_c9dof2",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "c9dof2_angular_rate",
+     "outputs": [
+      "x_ang_rte",
+      "y_ang_rte",
+      "z_ang_rte"
+     ]
+    },
+    {
+     "call": "c9dof2_acceleration_rate",
+     "outputs": [
+      "x_accel_rte",
+      "y_accel_rte",
+      "z_accel_rte"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "accelqvar",
+   "name": "AccelQvar Click",
+   "mpn": "MIKROE-6025",
+   "path": "clicks/accelqvar/lib_accelqvar",
+   "bus": "i2c",
+   "address": 24,
+   "read": [
+    {
+     "call": "accelqvar_get_qvar_data",
+     "outputs": [
+      "qvar"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "accurrent",
+   "name": "AC Current Click",
+   "mpn": "MIKROE-2523",
+   "path": "clicks/accurrent/lib_accurrent",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "accurrent_get_ma",
+     "outputs": [
+      "get_ma"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adac4",
+   "name": "ADAC 4 Click",
+   "mpn": "MIKROE-6722",
+   "path": "clicks/adac4/lib_adac4",
+   "bus": "i2c",
+   "address": 17,
+   "read": [
+    {
+     "call": "adac4_read_die_temp",
+     "outputs": [
+      "die_temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc14",
+   "name": "ADC 14 Click",
+   "mpn": "MIKROE-5880",
+   "path": "clicks/adc14/lib_adc14",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "adc14_get_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc16",
+   "name": "ADC 16 Click",
+   "mpn": "MIKROE-4937",
+   "path": "clicks/adc16/lib_adc16",
+   "bus": "i2c",
+   "address": 31,
+   "read": [
+    {
+     "call": "adc16_get_voltage",
+     "outputs": [
+      "ain0_voltage",
+      "ain1_voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc17",
+   "name": "ADC 17 Click",
+   "mpn": "MIKROE-4966",
+   "path": "clicks/adc17/lib_adc17",
+   "bus": "i2c",
+   "address": 54,
+   "read": [
+    {
+     "call": "adc17_get_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc18",
+   "name": "ADC 18 Click",
+   "mpn": "MIKROE-5132",
+   "path": "clicks/adc18/lib_adc18",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "adc18_read_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc19",
+   "name": "ADC 19 Click",
+   "mpn": "MIKROE-4997",
+   "path": "clicks/adc19/lib_adc19",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "adc19_get_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc2",
+   "name": "ADC 2 Click",
+   "mpn": "MIKROE-1893",
+   "path": "clicks/adc2/lib_adc2",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "adc2_read_adc_data",
+     "outputs": [
+      "read_adc_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "adc26",
+   "name": "ADC 26 Click",
+   "mpn": "MIKROE-6416",
+   "path": "clicks/adc26/lib_adc26",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "adc26_read_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "altitude",
+   "name": "Altitude Click",
+   "mpn": "MIKROE-1489",
+   "path": "clicks/altitude/lib_altitude",
+   "bus": "i2c",
+   "address": 96,
+   "read": [
+    {
+     "call": "altitude_get_altitude",
+     "outputs": [
+      "get_altitude"
+     ]
+    },
+    {
+     "call": "altitude_get_pressure",
+     "outputs": [
+      "get_pressure"
+     ]
+    },
+    {
+     "call": "altitude_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ambient16",
+   "name": "Ambient 16 Click",
+   "mpn": "MIKROE-4933",
+   "path": "clicks/ambient16/lib_ambient16",
+   "bus": "i2c",
+   "address": 41,
+   "read": [
+    {
+     "call": "ambient16_read_data",
+     "outputs": [
+      "data0",
+      "data1"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ambient20",
+   "name": "Ambient 20 Click",
+   "mpn": "MIKROE-5469",
+   "path": "clicks/ambient20/lib_ambient20",
+   "bus": "i2c",
+   "address": 56,
+   "read": [
+    {
+     "call": "ambient20_get_data_lux",
+     "outputs": [
+      "data0_out",
+      "data1_out"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ambient23",
+   "name": "Ambient 23 Click",
+   "mpn": "MIKROE-5701",
+   "path": "clicks/ambient23/lib_ambient23",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "ambient23_read_light_data",
+     "outputs": [
+      "light_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ambient26",
+   "name": "Ambient 26 Click",
+   "mpn": "MIKROE-6856",
+   "path": "clicks/ambient26/lib_ambient26",
+   "bus": "i2c",
+   "address": 83,
+   "read": [
+    {
+     "call": "ambient26_get_als_lux",
+     "outputs": [
+      "als_lux"
+     ]
+    },
+    {
+     "call": "ambient26_get_uv_index",
+     "outputs": [
+      "uvi"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ambient5",
+   "name": "Ambient 5 Click",
+   "mpn": "MIKROE-3320",
+   "path": "clicks/ambient5/lib_ambient5",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "ambient5_get_high_resolution_light_level",
+     "outputs": [
+      "get_high_resolution_light_level"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ambient6",
+   "name": "Ambient 6 Click",
+   "mpn": "MIKROE-3444",
+   "path": "clicks/ambient6/lib_ambient6",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "ambient6_get_ambient_light",
+     "outputs": [
+      "get_ambient_light"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ammeter",
+   "name": "Ammeter Click",
+   "mpn": "MIKROE-2377",
+   "path": "clicks/ammeter/lib_ammeter",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "ammeter_amperage",
+     "outputs": [
+      "amperage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "angle11",
+   "name": "Angle 11 Click",
+   "mpn": "MIKROE-6888",
+   "path": "clicks/angle11/lib_angle11",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "angle11_read_angle",
+     "outputs": [
+      "angle"
+     ]
+    },
+    {
+     "call": "angle11_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "angle6",
+   "name": "Angle 6 Click",
+   "mpn": "MIKROE-5282",
+   "path": "clicks/angle6/lib_angle6",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "angle6_read_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "angle8",
+   "name": "Angle 8 Click",
+   "mpn": "MIKROE-4971",
+   "path": "clicks/angle8/lib_angle8",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "angle8_read_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "angle9",
+   "name": "Angle 9 Click",
+   "mpn": "MIKROE-5576",
+   "path": "clicks/angle9/lib_angle9",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "angle9_read_angle",
+     "outputs": [
+      "angle"
+     ]
+    },
+    {
+     "call": "angle9_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "barometer10",
+   "name": "Barometer 10 Click",
+   "mpn": "MIKROE-5601",
+   "path": "clicks/barometer10/lib_barometer10",
+   "bus": "i2c",
+   "address": 92,
+   "read": [
+    {
+     "call": "barometer10_get_pressure",
+     "outputs": [
+      "pressure"
+     ]
+    },
+    {
+     "call": "barometer10_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "barometer12",
+   "name": "Barometer 12 Click",
+   "mpn": "MIKROE-5775",
+   "path": "clicks/barometer12/lib_barometer12",
+   "bus": "i2c",
+   "address": 99,
+   "read": [
+    {
+     "call": "barometer12_get_press_and_temp",
+     "outputs": [
+      "pressure",
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "barometer4",
+   "name": "Barometer 4 Click",
+   "mpn": "MIKROE-4868",
+   "path": "clicks/barometer4/lib_barometer4",
+   "bus": "i2c",
+   "address": 99,
+   "read": [
+    {
+     "call": "barometer4_get_pressure_and_temperature",
+     "outputs": [
+      "pressure",
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "barometer5",
+   "name": "Barometer 5 Click",
+   "mpn": "MIKROE-4924",
+   "path": "clicks/barometer5/lib_barometer5",
+   "bus": "i2c",
+   "address": 118,
+   "read": [
+    {
+     "call": "barometer5_get_data",
+     "outputs": [
+      "temperature",
+      "pressure"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "barometer7",
+   "name": "Barometer 7 Click",
+   "mpn": "MIKROE-4913",
+   "path": "clicks/barometer7/lib_barometer7",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "barometer7_get_pressure",
+     "outputs": [
+      "pressure"
+     ]
+    },
+    {
+     "call": "barometer7_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "barometer9",
+   "name": "Barometer 9 Click",
+   "mpn": "MIKROE-6035",
+   "path": "clicks/barometer9/lib_barometer9",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "barometer9_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "barometer9_get_pressure",
+     "outputs": [
+      "pressure"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "battman3",
+   "name": "BATT-MAN 3 Click",
+   "mpn": "MIKROE-4909",
+   "path": "clicks/battman3/lib_battman3",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "battman3_get_battery_voltage",
+     "outputs": [
+      "vout"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "battmon2",
+   "name": "BATT-MON 2 Click",
+   "mpn": "MIKROE-5019",
+   "path": "clicks/battmon2/lib_battmon2",
+   "bus": "i2c",
+   "address": 54,
+   "read": [
+    {
+     "call": "battmon2_get_die_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "battmon2_get_battery_capacity",
+     "outputs": [
+      "capacity"
+     ]
+    },
+    {
+     "call": "battmon2_get_battery_percentage",
+     "outputs": [
+      "percentage"
+     ]
+    },
+    {
+     "call": "battmon2_get_battery_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    },
+    {
+     "call": "battmon2_get_battery_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "battmon4",
+   "name": "BATT-MON 4 Click",
+   "mpn": "MIKROE-5092",
+   "path": "clicks/battmon4/lib_battmon4",
+   "bus": "i2c",
+   "address": 100,
+   "read": [
+    {
+     "call": "battmon4_get_die_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "battmon4_get_batt_in_voltage",
+     "outputs": [
+      "v_ipeak_on",
+      "v_ipeak_off"
+     ]
+    },
+    {
+     "call": "battmon4_get_batt_out_voltage",
+     "outputs": [
+      "v_ipeak_on",
+      "v_ipeak_off"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "charger28",
+   "name": "Charger 28 Click",
+   "mpn": "MIKROE-6519",
+   "path": "clicks/charger28/lib_charger28",
+   "bus": "i2c",
+   "address": 107,
+   "read": [
+    {
+     "call": "charger28_get_ibus",
+     "outputs": [
+      "ibus"
+     ]
+    },
+    {
+     "call": "charger28_get_vbat",
+     "outputs": [
+      "vbat"
+     ]
+    },
+    {
+     "call": "charger28_get_vsys",
+     "outputs": [
+      "vsys"
+     ]
+    },
+    {
+     "call": "charger28_get_tdie",
+     "outputs": [
+      "tdie"
+     ]
+    },
+    {
+     "call": "charger28_get_adcin",
+     "outputs": [
+      "adcin"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "charger3",
+   "name": "Charger 3 Click",
+   "mpn": "MIKROE-4449",
+   "path": "clicks/charger3/lib_charger3",
+   "bus": "i2c",
+   "address": 47,
+   "read": [
+    {
+     "call": "charger3_calc_digipot_res",
+     "outputs": [
+      "calc_digipot_res"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "co_2",
+   "name": "CO 2 Click",
+   "mpn": "MIKROE-3196",
+   "path": "clicks/co_2/lib_co2",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "co2_get_co2_ppm",
+     "outputs": [
+      "co2_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color",
+   "name": "Color Click",
+   "mpn": "MIKROE-1438",
+   "path": "clicks/color/lib_color",
+   "bus": "i2c",
+   "address": 41,
+   "read": [
+    {
+     "call": "color_get_color_value",
+     "outputs": [
+      "get_color_value"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color10",
+   "name": "Color 10 Click",
+   "mpn": "MIKROE-3997",
+   "path": "clicks/color10/lib_color10",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "color10_get_color_value",
+     "outputs": [
+      "get_color_value"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color13",
+   "name": "Color 13 Click",
+   "mpn": "MIKROE-4741",
+   "path": "clicks/color13/lib_color13",
+   "bus": "i2c",
+   "address": 82,
+   "read": [
+    {
+     "call": "color13_get_als",
+     "outputs": [
+      "als_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color14",
+   "name": "Color 14 Click",
+   "mpn": "MIKROE-4793",
+   "path": "clicks/color14/lib_color14",
+   "bus": "i2c",
+   "address": 82,
+   "read": [
+    {
+     "call": "color14_get_als",
+     "outputs": [
+      "als_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color17",
+   "name": "Color 17 Click",
+   "mpn": "MIKROE-5702",
+   "path": "clicks/color17/lib_color17",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "color17_get_cct",
+     "outputs": [
+      "cct",
+      "light_intensity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color4",
+   "name": "Color 4 Click",
+   "mpn": "MIKROE-2220",
+   "path": "clicks/color4/lib_color4",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "color4_get_ambient_light",
+     "outputs": [
+      "ambient_light"
+     ]
+    },
+    {
+     "call": "color4_get_cct",
+     "outputs": [
+      "cct"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color6",
+   "name": "Color 6 Click",
+   "mpn": "MIKROE-3061",
+   "path": "clicks/color6/lib_color6",
+   "bus": "i2c",
+   "address": 116,
+   "read": [
+    {
+     "call": "color6_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "color8",
+   "name": "Color 8 Click",
+   "mpn": "MIKROE-3213",
+   "path": "clicks/color8/lib_color8",
+   "bus": "i2c",
+   "address": 56,
+   "read": [
+    {
+     "call": "color8_get_color_value",
+     "outputs": [
+      "get_color_value"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "compass3",
+   "name": "Compass 3 Click",
+   "mpn": "MIKROE-4063",
+   "path": "clicks/compass3/lib_compass3",
+   "bus": "i2c",
+   "address": 48,
+   "read": [
+    {
+     "call": "compass3_full_measurement",
+     "outputs": [
+      "x_val",
+      "y_val",
+      "z_val"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "compass7",
+   "name": "Compass 7 Click",
+   "mpn": "MIKROE-5190",
+   "path": "clicks/compass7/lib_compass7",
+   "bus": "i2c",
+   "address": 48,
+   "read": [
+    {
+     "call": "compass7_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "compass9",
+   "name": "Compass 9 Click",
+   "mpn": "MIKROE-6575",
+   "path": "clicks/compass9/lib_compass9",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "compass9_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "current12",
+   "name": "Current 12 Click",
+   "mpn": "MIKROE-6065",
+   "path": "clicks/current12/lib_current12",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "current12_get_shunt_voltage",
+     "outputs": [
+      "shunt_voltage"
+     ]
+    },
+    {
+     "call": "current12_get_load_voltage",
+     "outputs": [
+      "load_voltage"
+     ]
+    },
+    {
+     "call": "current12_get_dc_power",
+     "outputs": [
+      "dc_power"
+     ]
+    },
+    {
+     "call": "current12_get_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "current14",
+   "name": "Current 14 Click",
+   "mpn": "MIKROE-6315",
+   "path": "clicks/current14/lib_current14",
+   "bus": "i2c",
+   "address": 14,
+   "read": [
+    {
+     "call": "current14_get_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "current6",
+   "name": "Current 6 Click",
+   "mpn": "MIKROE-4914",
+   "path": "clicks/current6/lib_current6",
+   "bus": "i2c",
+   "address": 33,
+   "read": [
+    {
+     "call": "current6_read_data",
+     "outputs": [
+      "voltage",
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "dac6",
+   "name": "DAC 6 Click",
+   "mpn": "MIKROE-4206",
+   "path": "clicks/dac6/lib_dac6",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "dac6_set_output",
+     "outputs": [
+      "set_output"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "daq3",
+   "name": "DAQ 3 Click",
+   "mpn": "MIKROE-4486",
+   "path": "clicks/daq3/lib_daq3",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "daq3_get_voltage",
+     "outputs": [
+      "get_voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "diffpress",
+   "name": "Diff Press Click",
+   "mpn": "MIKROE-3332",
+   "path": "clicks/diffpress/lib_diffpress",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "diffpress_get_pressure_difference",
+     "outputs": [
+      "get_pressure_difference"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "diffpress4",
+   "name": "Diff Press 4 Click",
+   "mpn": "MIKROE-5868",
+   "path": "clicks/diffpress4/lib_diffpress4",
+   "bus": "i2c",
+   "address": 108,
+   "read": [
+    {
+     "call": "diffpress4_get_measurement_data",
+     "outputs": [
+      "diff_press",
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "diffpressure",
+   "name": "Diff pressure Click",
+   "mpn": "MIKROE-2387",
+   "path": "clicks/diffpressure/lib_diffpressure",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "diffpressure_read_adc_voltage",
+     "outputs": [
+      "read_adc_voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "efuse3",
+   "name": "e Fuse 3 Click",
+   "mpn": "MIKROE-4630",
+   "path": "clicks/efuse3/lib_efuse3",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "efuse3_get_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "environment2",
+   "name": "Environment 2 Click",
+   "mpn": "MIKROE-4558",
+   "path": "clicks/environment2/lib_environment2",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "environment2_get_temp_hum",
+     "outputs": [
+      "humidity",
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "environment4",
+   "name": "Environment 4 Click",
+   "mpn": "MIKROE-5526",
+   "path": "clicks/environment4/lib_environment4",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "environment4_sht_read_meas_hp",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "fm",
+   "name": "FM Click",
+   "mpn": "MIKROE-1431",
+   "path": "clicks/fm/lib_fm",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "fm_get_channel_frequency",
+     "outputs": [
+      "get_channel_frequency"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "force5",
+   "name": "Force 5 Click",
+   "mpn": "MIKROE-4305",
+   "path": "clicks/force5/lib_force5",
+   "bus": "i2c",
+   "address": 40,
+   "read": [
+    {
+     "call": "force5_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "gmrangle",
+   "name": "GMR Angle Click",
+   "mpn": "MIKROE-3815",
+   "path": "clicks/gmrangle/lib_gmrangle",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "gmrangle_calculate_angle",
+     "outputs": [
+      "calculate_angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "gyro7",
+   "name": "Gyro 7 Click",
+   "mpn": "MIKROE-5145",
+   "path": "clicks/gyro7/lib_gyro7",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "gyro7_read_gyroscope",
+     "outputs": [
+      "x_axis",
+      "y_axis"
+     ]
+    },
+    {
+     "call": "gyro7_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "gyro8",
+   "name": "Gyro 8 Click",
+   "mpn": "MIKROE-5471",
+   "path": "clicks/gyro8/lib_gyro8",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "gyro8_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "gyro8_read_angular_rate",
+     "outputs": [
+      "rate"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent",
+   "name": "Hall Current Click",
+   "mpn": "MIKROE-1578",
+   "path": "clicks/hallcurrent/lib_hallcurrent",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "hallcurrent_read_current",
+     "outputs": [
+      "read_current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent16",
+   "name": "Hall Current 16 Click",
+   "mpn": "MIKROE-5784",
+   "path": "clicks/hallcurrent16/lib_hallcurrent16",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "hallcurrent16_get_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent17",
+   "name": "Hall Current 17 Click",
+   "mpn": "MIKROE-5845",
+   "path": "clicks/hallcurrent17/lib_hallcurrent17",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "hallcurrent17_get_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent21",
+   "name": "Hall Current 21 Click",
+   "mpn": "MIKROE-6449",
+   "path": "clicks/hallcurrent21/lib_hallcurrent21",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "hallcurrent21_read_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent3",
+   "name": "Hall Current 3 Click",
+   "mpn": "MIKROE-3118",
+   "path": "clicks/hallcurrent3/lib_hallcurrent3",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "hallcurrent3_get_current",
+     "outputs": [
+      "get_current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent4",
+   "name": "Hall Current 4 Click",
+   "mpn": "MIKROE-3308",
+   "path": "clicks/hallcurrent4/lib_hallcurrent4",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "hallcurrent4_get_current_data",
+     "outputs": [
+      "get_current_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hallcurrent6",
+   "name": "Hall Current 6 Click",
+   "mpn": "MIKROE-3443",
+   "path": "clicks/hallcurrent6/lib_hallcurrent6",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "hallcurrent6_get_current",
+     "outputs": [
+      "get_current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "haptic3",
+   "name": "HAPTIC 3 Click",
+   "mpn": "MIKROE-5087",
+   "path": "clicks/haptic3/lib_haptic3",
+   "bus": "i2c",
+   "address": 74,
+   "read": [
+    {
+     "call": "haptic3_get_vibration_level",
+     "outputs": [
+      "level"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "haptic4",
+   "name": "Haptic 4 Click",
+   "mpn": "MIKROE-6045",
+   "path": "clicks/haptic4/lib_haptic4",
+   "bus": "i2c",
+   "address": 74,
+   "read": [
+    {
+     "call": "haptic4_get_vibration_level",
+     "outputs": [
+      "level"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hdc1000",
+   "name": "HDC1000 Click",
+   "mpn": "MIKROE-1797",
+   "path": "clicks/hdc1000/lib_hdc1000",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "hdc1000_get_temperature_data",
+     "outputs": [
+      "get_temperature_data"
+     ]
+    },
+    {
+     "call": "hdc1000_get_humidity_data",
+     "outputs": [
+      "get_humidity_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "htu21d",
+   "name": "HTU21D Click",
+   "mpn": "MIKROE-1687",
+   "path": "clicks/htu21d/lib_htu21d",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "htu21d_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    },
+    {
+     "call": "htu21d_get_humidity",
+     "outputs": [
+      "get_humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hwmonitor",
+   "name": "HW Monitor Click",
+   "mpn": "MIKROE-5684",
+   "path": "clicks/hwmonitor/lib_hwmonitor",
+   "bus": "i2c",
+   "address": 40,
+   "read": [
+    {
+     "call": "hwmonitor_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hwmonitor2",
+   "name": "HW Monitor 2 Click",
+   "mpn": "MIKROE-5685",
+   "path": "clicks/hwmonitor2/lib_hwmonitor2",
+   "bus": "i2c",
+   "address": 40,
+   "read": [
+    {
+     "call": "hwmonitor2_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "inclinometer",
+   "name": "Inclinometer Click",
+   "mpn": "MIKROE-4753",
+   "path": "clicks/inclinometer/lib_inclinometer",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "inclinometer_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "inclinometer2",
+   "name": "Inclinometer 2 Click",
+   "mpn": "MIKROE-5156",
+   "path": "clicks/inclinometer2/lib_inclinometer2",
+   "bus": "i2c",
+   "address": 107,
+   "read": [
+    {
+     "call": "inclinometer2_get_accel",
+     "outputs": [
+      "x_axis",
+      "y_axis"
+     ]
+    },
+    {
+     "call": "inclinometer2_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "inclinometer3",
+   "name": "Inclinometer 3 Click",
+   "mpn": "MIKROE-6050",
+   "path": "clicks/inclinometer3/lib_inclinometer3",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "inclinometer3_get_axes",
+     "outputs": [
+      "x_axes",
+      "y_axes"
+     ]
+    },
+    {
+     "call": "inclinometer3_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irsense",
+   "name": "IR SENSE Click",
+   "mpn": "MIKROE-2677",
+   "path": "clicks/irsense/lib_irsense",
+   "bus": "i2c",
+   "address": 100,
+   "read": [
+    {
+     "call": "irsense_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irsense2",
+   "name": "IR Sense 2 Click",
+   "mpn": "MIKROE-2966",
+   "path": "clicks/irsense2/lib_irsense2",
+   "bus": "i2c",
+   "address": 100,
+   "read": [
+    {
+     "call": "irsense2_data_read",
+     "outputs": [
+      "ir_data",
+      "temp_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irsense6",
+   "name": "IR Sense 6 Click",
+   "mpn": "MIKROE-6570",
+   "path": "clicks/irsense6/lib_irsense6",
+   "bus": "i2c",
+   "address": 56,
+   "read": [
+    {
+     "call": "irsense6_read_data",
+     "outputs": [
+      "obj_temp",
+      "amb_temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irthermo2",
+   "name": "IrThermo 2 Click",
+   "mpn": "MIKROE-1888",
+   "path": "clicks/irthermo2/lib_irthermo2",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "irthermo2_get_object_temperature_c",
+     "outputs": [
+      "get_object_temperature_c"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irthermo3",
+   "name": "IrThermo 3 Click",
+   "mpn": "MIKROE-3121",
+   "path": "clicks/irthermo3/lib_irthermo3",
+   "bus": "i2c",
+   "address": 58,
+   "read": [
+    {
+     "call": "irthermo3_get_ambient_temp",
+     "outputs": [
+      "get_ambient_temp"
+     ]
+    },
+    {
+     "call": "irthermo3_get_object_temp",
+     "outputs": [
+      "get_object_temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irthermo3v3",
+   "name": "IrThermo 3V3 Click",
+   "mpn": "MIKROE-1361",
+   "path": "clicks/irthermo3v3/lib_irthermo3v3",
+   "bus": "i2c",
+   "address": 90,
+   "read": [
+    {
+     "call": "irthermo3v3_get_t_ambient",
+     "outputs": [
+      "get_t_ambient"
+     ]
+    },
+    {
+     "call": "irthermo3v3_get_t_object",
+     "outputs": [
+      "get_t_object"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "irthermo5v",
+   "name": "IrThermo 5V Click",
+   "mpn": "MIKROE-1362",
+   "path": "clicks/irthermo5v/lib_irthermo5v",
+   "bus": "i2c",
+   "address": 90,
+   "read": [
+    {
+     "call": "irthermo5v_get_t_ambient",
+     "outputs": [
+      "get_t_ambient"
+     ]
+    },
+    {
+     "call": "irthermo5v_get_t_object",
+     "outputs": [
+      "get_t_object"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "isoadc",
+   "name": "ISO ADC Click",
+   "mpn": "MIKROE-4088",
+   "path": "clicks/isoadc/lib_isoadc",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "isoadc_read_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "isoadc7",
+   "name": "ISO ADC 7 Click",
+   "mpn": "MIKROE-6210",
+   "path": "clicks/isoadc7/lib_isoadc7",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "isoadc7_read_voltage",
+     "outputs": [
+      "ch0",
+      "ch1",
+      "ch2"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ldc2",
+   "name": "LDC 2 Click",
+   "mpn": "MIKROE-4783",
+   "path": "clicks/ldc2/lib_ldc2",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "ldc2_measure_inductance",
+     "outputs": [
+      "freq",
+      "inductance"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "light2",
+   "name": "Light 2 Click",
+   "mpn": "MIKROE-6022",
+   "path": "clicks/light2/lib_light2",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "light2_get_light_data",
+     "outputs": [
+      "light_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneticrotary2",
+   "name": "Magnetic Rotary 2 Click",
+   "mpn": "MIKROE-4952",
+   "path": "clicks/magneticrotary2/lib_magneticrotary2",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneticrotary2_get_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneticrotary3",
+   "name": "Magnetic Rotary 3 Click",
+   "mpn": "MIKROE-5203",
+   "path": "clicks/magneticrotary3/lib_magneticrotary3",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneticrotary3_get_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneticrotary4",
+   "name": "Magnetic Rotary 4 Click",
+   "mpn": "MIKROE-5223",
+   "path": "clicks/magneticrotary4/lib_magneticrotary4",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneticrotary4_get_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneto",
+   "name": "MAGNETO Click",
+   "mpn": "MIKROE-1886",
+   "path": "clicks/magneto/lib_magneto",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneto_get_angle",
+     "outputs": [
+      "get_angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneto11",
+   "name": "Magneto 11 Click",
+   "mpn": "MIKROE-5067",
+   "path": "clicks/magneto11/lib_magneto11",
+   "bus": "i2c",
+   "address": 87,
+   "read": [
+    {
+     "call": "magneto11_get_magnetic_field",
+     "outputs": [
+      "mag_field"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneto13",
+   "name": "Magneto 13 Click",
+   "mpn": "MIKROE-5643",
+   "path": "clicks/magneto13/lib_magneto13",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneto13_get_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneto14",
+   "name": "Magneto 14 Click",
+   "mpn": "MIKROE-5751",
+   "path": "clicks/magneto14/lib_magneto14",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneto14_get_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneto2",
+   "name": "Magneto 2 Click",
+   "mpn": "MIKROE-1938",
+   "path": "clicks/magneto2/lib_magneto2",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "magneto2_read_angle",
+     "outputs": [
+      "read_angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "magneto8",
+   "name": "Magneto 8 Click",
+   "mpn": "MIKROE-4204",
+   "path": "clicks/magneto8/lib_magneto8",
+   "bus": "i2c",
+   "address": 54,
+   "read": [
+    {
+     "call": "magneto8_get_angle_data",
+     "outputs": [
+      "get_angle_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "mic24045",
+   "name": "MIC24045 Click",
+   "mpn": "MIKROE-2574",
+   "path": "clicks/mic24045/lib_mic24045",
+   "bus": "i2c",
+   "address": 80,
+   "read": [
+    {
+     "call": "mic24045_get_vout",
+     "outputs": [
+      "get_vout"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "mrangle",
+   "name": "MR Angle Click",
+   "mpn": "MIKROE-4634",
+   "path": "clicks/mrangle/lib_mrangle",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "mrangle_get_angle",
+     "outputs": [
+      "angle"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "multimeter",
+   "name": "Multimeter Click",
+   "mpn": "MIKROE-3116",
+   "path": "clicks/multimeter/lib_multimeter",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "multimeter_read_capacitance",
+     "outputs": [
+      "read_capacitance"
+     ]
+    },
+    {
+     "call": "multimeter_read_voltage",
+     "outputs": [
+      "read_voltage"
+     ]
+    },
+    {
+     "call": "multimeter_read_current",
+     "outputs": [
+      "read_current"
+     ]
+    },
+    {
+     "call": "multimeter_read_resistance",
+     "outputs": [
+      "read_resistance"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "no22",
+   "name": "NO2 2 Click",
+   "mpn": "MIKROE-3700",
+   "path": "clicks/no22/lib_no22",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "no22_get_ppb",
+     "outputs": [
+      "get_ppb"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "oneshot",
+   "name": "One Shot Click",
+   "mpn": "MIKROE-3877",
+   "path": "clicks/oneshot/lib_oneshot",
+   "bus": "i2c",
+   "address": 44,
+   "read": [
+    {
+     "call": "oneshot_get_resistance",
+     "outputs": [
+      "get_resistance"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "pmic2",
+   "name": "PMIC 2 Click",
+   "mpn": "MIKROE-6599",
+   "path": "clicks/pmic2/lib_pmic2",
+   "bus": "i2c",
+   "address": 60,
+   "read": [
+    {
+     "call": "pmic2_get_charge_current",
+     "outputs": [
+      "current"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "powermonitor",
+   "name": "Power Monitor Click",
+   "mpn": "MIKROE-4810",
+   "path": "clicks/powermonitor/lib_powermonitor",
+   "bus": "i2c",
+   "address": 74,
+   "read": [
+    {
+     "call": "powermonitor_get_vshunt",
+     "outputs": [
+      "vshunt"
+     ]
+    },
+    {
+     "call": "powermonitor_get_vbus",
+     "outputs": [
+      "vbus"
+     ]
+    },
+    {
+     "call": "powermonitor_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "powermonitor_get_current",
+     "outputs": [
+      "current"
+     ]
+    },
+    {
+     "call": "powermonitor_get_power",
+     "outputs": [
+      "power"
+     ]
+    },
+    {
+     "call": "powermonitor_get_energy",
+     "outputs": [
+      "energy"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "press",
+   "name": "PRESS Click",
+   "mpn": "MIKROE-5862",
+   "path": "clicks/press/lib_press",
+   "bus": "i2c",
+   "address": 92,
+   "read": [
+    {
+     "call": "press_get_measurement_data",
+     "outputs": [
+      "pressure",
+      "temperature"
+     ]
+    },
+    {
+     "call": "press_get_ah_qvar_data",
+     "outputs": [
+      "ah_qvar"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "pressure17",
+   "name": "Pressure 17 Click",
+   "mpn": "MIKROE-4944",
+   "path": "clicks/pressure17/lib_pressure17",
+   "bus": "i2c",
+   "address": 93,
+   "read": [
+    {
+     "call": "pressure17_read_data",
+     "outputs": [
+      "pressure",
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "pressure24",
+   "name": "Pressure 24 Click",
+   "mpn": "MIKROE-6892",
+   "path": "clicks/pressure24/lib_pressure24",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "pressure24_get_pressure",
+     "outputs": [
+      "press"
+     ]
+    },
+    {
+     "call": "pressure24_get_temperature",
+     "outputs": [
+      "temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "pressure26",
+   "name": "Pressure 26 Click",
+   "mpn": "MIKROE-6953",
+   "path": "clicks/pressure26/lib_pressure26",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "pressure26_get_pressure",
+     "outputs": [
+      "press"
+     ]
+    },
+    {
+     "call": "pressure26_get_temperature",
+     "outputs": [
+      "temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "pressure27",
+   "name": "Pressure 27 Click",
+   "mpn": "MIKROE-6956",
+   "path": "clicks/pressure27/lib_pressure27",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "pressure27_get_pressure",
+     "outputs": [
+      "pressure"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "proximity19",
+   "name": "Proximity 19 Click",
+   "mpn": "MIKROE-6062",
+   "path": "clicks/proximity19/lib_proximity19",
+   "bus": "i2c",
+   "address": 57,
+   "read": [
+    {
+     "call": "proximity19_get_distance",
+     "outputs": [
+      "distance"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "proximity7",
+   "name": "PROXIMITY 7 Click",
+   "mpn": "MIKROE-3330",
+   "path": "clicks/proximity7/lib_proximity7",
+   "bus": "i2c",
+   "address": 57,
+   "read": [
+    {
+     "call": "proximity7_get_lux_level",
+     "outputs": [
+      "get_lux_level"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "proximity9",
+   "name": "Proximity 9 Click",
+   "mpn": "MIKROE-3465",
+   "path": "clicks/proximity9/lib_proximity9",
+   "bus": "i2c",
+   "address": 96,
+   "read": [
+    {
+     "call": "proximity9_get_als_lux",
+     "outputs": [
+      "get_als_lux"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "qireceiver",
+   "name": "Qi Receiver Click",
+   "mpn": "MIKROE-2799",
+   "path": "clicks/qireceiver/lib_qireceiver",
+   "bus": "i2c",
+   "address": 37,
+   "read": [
+    {
+     "call": "qireceiver_read_voltage",
+     "outputs": [
+      "read_voltage"
+     ]
+    },
+    {
+     "call": "qireceiver_read_current",
+     "outputs": [
+      "read_current"
+     ]
+    },
+    {
+     "call": "qireceiver_read_freq",
+     "outputs": [
+      "read_freq"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "raq",
+   "name": "RAQ Click",
+   "mpn": "MIKROE-4385",
+   "path": "clicks/raq/lib_raq",
+   "bus": "i2c",
+   "address": 50,
+   "read": [
+    {
+     "call": "raq_cont_run",
+     "outputs": [
+      "r_mox"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "rng",
+   "name": "RNG Click",
+   "mpn": "MIKROE-4090",
+   "path": "clicks/rng/lib_rng",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "rng_get_voltage",
+     "outputs": [
+      "get_voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "shake2wake",
+   "name": "Shake2Wake Click",
+   "mpn": "MIKROE-1942",
+   "path": "clicks/shake2wake/lib_shake2wake",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "shake2wake_read_temperature",
+     "outputs": [
+      "read_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "sht",
+   "name": "SHT Click",
+   "mpn": "MIKROE-2101",
+   "path": "clicks/sht/lib_sht",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "sht_temp_ss",
+     "outputs": [
+      "temp_ss"
+     ]
+    },
+    {
+     "call": "sht_hum_ss",
+     "outputs": [
+      "hum_ss"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "solidswitch6",
+   "name": "SolidSwitch 6 Click",
+   "mpn": "MIKROE-6089",
+   "path": "clicks/solidswitch6/lib_solidswitch6",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "solidswitch6_get_device_temp",
+     "outputs": [
+      "tj"
+     ]
+    },
+    {
+     "call": "solidswitch6_get_vntc",
+     "outputs": [
+      "vntc"
+     ]
+    },
+    {
+     "call": "solidswitch6_get_vds",
+     "outputs": [
+      "vds"
+     ]
+    },
+    {
+     "call": "solidswitch6_get_vout",
+     "outputs": [
+      "vout"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "surfacetemp2",
+   "name": "Surface Temp 2 Click",
+   "mpn": "MIKROE-4266",
+   "path": "clicks/surfacetemp2/lib_surfacetemp2",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "surfacetemp2_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "tempalarm",
+   "name": "Temp Alarm Click",
+   "mpn": "MIKROE-5872",
+   "path": "clicks/tempalarm/lib_tempalarm",
+   "bus": "i2c",
+   "address": 76,
+   "read": [
+    {
+     "call": "tempalarm_read_remote_temp",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum",
+   "name": "Temp Hum Click",
+   "mpn": "MIKROE-1971",
+   "path": "clicks/temphum/lib_temphum",
+   "bus": "i2c",
+   "address": 95,
+   "read": [
+    {
+     "call": "temphum_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    },
+    {
+     "call": "temphum_get_humidity",
+     "outputs": [
+      "get_humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum11",
+   "name": "Temp Hum 11 Click",
+   "mpn": "MIKROE-3469",
+   "path": "clicks/temphum11/lib_temphum11",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "temphum11_get_humidity",
+     "outputs": [
+      "get_humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum12",
+   "name": "Temp&Hum 12 Click",
+   "mpn": "MIKROE-3436",
+   "path": "clicks/temphum12/lib_temphum12",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "temphum12_get_humidity",
+     "outputs": [
+      "get_humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum13",
+   "name": "TempHum 13 Click",
+   "mpn": "MIKROE-3635",
+   "path": "clicks/temphum13/lib_temphum13",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "temphum13_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    },
+    {
+     "call": "temphum13_get_humidity",
+     "outputs": [
+      "get_humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum14",
+   "name": "TempHum 14 Click",
+   "mpn": "MIKROE-4306",
+   "path": "clicks/temphum14/lib_temphum14",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "temphum14_get_temp_and_hum",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum21",
+   "name": "TempHum 21 Click",
+   "mpn": "MIKROE-5240",
+   "path": "clicks/temphum21/lib_temphum21",
+   "bus": "i2c",
+   "address": 39,
+   "read": [
+    {
+     "call": "temphum21_read_measurement",
+     "outputs": [
+      "temperature",
+      "humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum22",
+   "name": "TempHum 22 Click",
+   "mpn": "MIKROE-5310",
+   "path": "clicks/temphum22/lib_temphum22",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "temphum22_read_measurement_high_precision",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum23",
+   "name": "TempHum 23 Click",
+   "mpn": "MIKROE-5301",
+   "path": "clicks/temphum23/lib_temphum23",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "temphum23_read_measurement_high_precision",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum24",
+   "name": "TempHum 24 Click",
+   "mpn": "MIKROE-5651",
+   "path": "clicks/temphum24/lib_temphum24",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "temphum24_read_temp_and_rh",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    },
+    {
+     "call": "temphum24_read_temp_history",
+     "outputs": [
+      "temp_min",
+      "temp_max"
+     ]
+    },
+    {
+     "call": "temphum24_read_rh_history",
+     "outputs": [
+      "hum_min",
+      "hum_max"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum25",
+   "name": "TempHum 25 Click",
+   "mpn": "MIKROE-6241",
+   "path": "clicks/temphum25/lib_temphum25",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "temphum25_read_measurement",
+     "outputs": [
+      "temperature",
+      "humidity"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum26",
+   "name": "TempHum 26 Click",
+   "mpn": "MIKROE-6688",
+   "path": "clicks/temphum26/lib_temphum26",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "temphum26_read_data",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum27",
+   "name": "TempHum 27 Click",
+   "mpn": "MIKROE-6689",
+   "path": "clicks/temphum27/lib_temphum27",
+   "bus": "i2c",
+   "address": 84,
+   "read": [
+    {
+     "call": "temphum27_read_data_periodic",
+     "outputs": [
+      "temp",
+      "hum"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum28",
+   "name": "TempHum 28 Click",
+   "mpn": "MIKROE-6904",
+   "path": "clicks/temphum28/lib_temphum28",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "temphum28_read_humidity",
+     "outputs": [
+      "hum"
+     ]
+    },
+    {
+     "call": "temphum28_read_temperature",
+     "outputs": [
+      "temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum6",
+   "name": "Temp Hum 6 Click",
+   "mpn": "MIKROE-3270",
+   "path": "clicks/temphum6/lib_temphum6",
+   "bus": "i2c",
+   "address": 67,
+   "read": [
+    {
+     "call": "temphum6_read_relative_huminidy",
+     "outputs": [
+      "read_relative_huminidy"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "temphum8",
+   "name": "Temp&Hum 8 Click",
+   "mpn": "MIKROE-3263",
+   "path": "clicks/temphum8/lib_temphum8",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "temphum8_get_humidity_data",
+     "outputs": [
+      "get_humidity_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "templog5",
+   "name": "Temp-Log 5 Click",
+   "mpn": "MIKROE-3442",
+   "path": "clicks/templog5/lib_templog5",
+   "bus": "i2c",
+   "address": 24,
+   "read": [
+    {
+     "call": "templog5_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo",
+   "name": "THERMO Click",
+   "mpn": "MIKROE-1197",
+   "path": "clicks/thermo/lib_thermo",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "thermo_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo10",
+   "name": "Thermo 10 Click",
+   "mpn": "MIKROE-6771",
+   "path": "clicks/thermo10/lib_thermo10",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "thermo10_get_temp",
+     "outputs": [
+      "temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo14",
+   "name": "Thermo 14 Click",
+   "mpn": "MIKROE-4132",
+   "path": "clicks/thermo14/lib_thermo14",
+   "bus": "i2c",
+   "address": 63,
+   "read": [
+    {
+     "call": "thermo14_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo18",
+   "name": "Thermo 18 Click",
+   "mpn": "MIKROE-4829",
+   "path": "clicks/thermo18/lib_thermo18",
+   "bus": "i2c",
+   "address": 63,
+   "read": [
+    {
+     "call": "thermo18_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo20",
+   "name": "Thermo 20 Click",
+   "mpn": "MIKROE-4316",
+   "path": "clicks/thermo20/lib_thermo20",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "thermo20_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo21",
+   "name": "Thermo 21 Click",
+   "mpn": "MIKROE-4879",
+   "path": "clicks/thermo21/lib_thermo21",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "thermo21_temperature_read",
+     "outputs": [
+      "data_out"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo22",
+   "name": "Thermo 22 Click",
+   "mpn": "MIKROE-5068",
+   "path": "clicks/thermo22/lib_thermo22",
+   "bus": "i2c",
+   "address": 79,
+   "read": [
+    {
+     "call": "thermo22_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo25",
+   "name": "Thermo 25 Click",
+   "mpn": "MIKROE-5335",
+   "path": "clicks/thermo25/lib_thermo25",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "thermo25_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo26",
+   "name": "Thermo 26 Click",
+   "mpn": "MIKROE-5384",
+   "path": "clicks/thermo26/lib_thermo26",
+   "bus": "i2c",
+   "address": 74,
+   "read": [
+    {
+     "call": "thermo26_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo28",
+   "name": "Thermo 28 Click",
+   "mpn": "MIKROE-5466",
+   "path": "clicks/thermo28/lib_thermo28",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "thermo28_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo29",
+   "name": "Thermo 29 Click",
+   "mpn": "MIKROE-5586",
+   "path": "clicks/thermo29/lib_thermo29",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "thermo29_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo30",
+   "name": "Thermo 30 Click",
+   "mpn": "MIKROE-5736",
+   "path": "clicks/thermo30/lib_thermo30",
+   "bus": "i2c",
+   "address": 74,
+   "read": [
+    {
+     "call": "thermo30_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo31",
+   "name": "Thermo 31 Click",
+   "mpn": "MIKROE-6902",
+   "path": "clicks/thermo31/lib_thermo31",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "thermo31_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo5",
+   "name": "THERMO 5 Click",
+   "mpn": "MIKROE-2571",
+   "path": "clicks/thermo5/lib_thermo5",
+   "bus": "i2c",
+   "address": 76,
+   "read": [
+    {
+     "call": "thermo5_read_inter_temp",
+     "outputs": [
+      "read_inter_temp"
+     ]
+    },
+    {
+     "call": "thermo5_read_extern_1_temp",
+     "outputs": [
+      "read_extern_1_temp"
+     ]
+    },
+    {
+     "call": "thermo5_read_extern_2_temp",
+     "outputs": [
+      "read_extern_2_temp"
+     ]
+    },
+    {
+     "call": "thermo5_read_extern_3_temp",
+     "outputs": [
+      "read_extern_3_temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo7",
+   "name": "Thermo 7 Click",
+   "mpn": "MIKROE-2979",
+   "path": "clicks/thermo7/lib_thermo7",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "thermo7_read_ambient_temperature",
+     "outputs": [
+      "read_ambient_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo8",
+   "name": "Thermo 8 Click",
+   "mpn": "MIKROE-3290",
+   "path": "clicks/thermo8/lib_thermo8",
+   "bus": "i2c",
+   "address": 24,
+   "read": [
+    {
+     "call": "thermo8_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermo9",
+   "name": "Thermo 9 Click",
+   "mpn": "MIKROE-3983",
+   "path": "clicks/thermo9/lib_thermo9",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "thermo9_read_temp",
+     "outputs": [
+      "read_temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermoj",
+   "name": "Thermo J Click",
+   "mpn": "MIKROE-2811",
+   "path": "clicks/thermoj/lib_thermoj",
+   "bus": "i2c",
+   "address": 96,
+   "read": [
+    {
+     "call": "thermoj_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermok3",
+   "name": "Thermo K 3 Click",
+   "mpn": "MIKROE-5605",
+   "path": "clicks/thermok3/lib_thermok3",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "thermok3_read_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "thermostat",
+   "name": "Thermostat Click",
+   "mpn": "MIKROE-2273",
+   "path": "clicks/thermostat/lib_thermostat",
+   "bus": "i2c",
+   "address": 72,
+   "read": [
+    {
+     "call": "thermostat_get_temperature",
+     "outputs": [
+      "get_temperature"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "turbidity",
+   "name": "Turbidity Click",
+   "mpn": "MIKROE-4276",
+   "path": "clicks/turbidity/lib_turbidity",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "turbidity_get_ntu",
+     "outputs": [
+      "ntu"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ultralowpress",
+   "name": "Ultra-Low Press Click",
+   "mpn": "MIKROE-4676",
+   "path": "clicks/ultralowpress/lib_ultralowpress",
+   "bus": "i2c",
+   "address": 108,
+   "read": [
+    {
+     "call": "ultralowpress_get_press",
+     "outputs": [
+      "get_press"
+     ]
+    },
+    {
+     "call": "ultralowpress_get_temp",
+     "outputs": [
+      "get_temp"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "usbcsink4",
+   "name": "USB-C Sink 4 Click",
+   "mpn": "MIKROE-6174",
+   "path": "clicks/usbcsink4/lib_usbcsink4",
+   "bus": "i2c",
+   "address": 8,
+   "read": [
+    {
+     "call": "usbcsink4_get_bus_voltage",
+     "outputs": [
+      "vbus_v"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "uv2",
+   "name": "UV 2  Click",
+   "mpn": "MIKROE-2378",
+   "path": "clicks/uv2/lib_uv2",
+   "bus": "i2c",
+   "address": 16,
+   "read": [
+    {
+     "call": "uv2_get_uv_index",
+     "outputs": [
+      "get_uv_index"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "uv5",
+   "name": "UV 5 Click",
+   "mpn": "MIKROE-5535",
+   "path": "clicks/uv5/lib_uv5",
+   "bus": "i2c",
+   "address": 116,
+   "read": [
+    {
+     "call": "uv5_temperature_read",
+     "outputs": [
+      "temp_data"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "uvc",
+   "name": "UVC Click",
+   "mpn": "MIKROE-4144",
+   "path": "clicks/uvc/lib_uvc",
+   "bus": "i2c",
+   "address": 77,
+   "read": [
+    {
+     "call": "uvc_get_voltage",
+     "outputs": [
+      "get_voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "vcpmonitor",
+   "name": "VCP Monitor Click",
+   "mpn": "MIKROE-4039",
+   "path": "clicks/vcpmonitor/lib_vcpmonitor",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "vcpmonitor_get_current",
+     "outputs": [
+      "get_current"
+     ]
+    },
+    {
+     "call": "vcpmonitor_get_voltage",
+     "outputs": [
+      "get_voltage"
+     ]
+    },
+    {
+     "call": "vcpmonitor_get_power",
+     "outputs": [
+      "get_power"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "vcpmonitor4",
+   "name": "VCP Monitor 4 Click",
+   "mpn": "MIKROE-4763",
+   "path": "clicks/vcpmonitor4/lib_vcpmonitor4",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "vcpmonitor4_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "vcpmonitor4_get_vbus",
+     "outputs": [
+      "vbus"
+     ]
+    },
+    {
+     "call": "vcpmonitor4_get_vshunt",
+     "outputs": [
+      "vshunt"
+     ]
+    },
+    {
+     "call": "vcpmonitor4_get_current",
+     "outputs": [
+      "current"
+     ]
+    },
+    {
+     "call": "vcpmonitor4_get_power",
+     "outputs": [
+      "power"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "vcpmonitor5",
+   "name": "VCP Monitor 5 Click",
+   "mpn": "MIKROE-6091",
+   "path": "clicks/vcpmonitor5/lib_vcpmonitor5",
+   "bus": "i2c",
+   "address": 68,
+   "read": [
+    {
+     "call": "vcpmonitor5_get_bus_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    },
+    {
+     "call": "vcpmonitor5_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "vcpmonitor5_get_current",
+     "outputs": [
+      "current"
+     ]
+    },
+    {
+     "call": "vcpmonitor5_get_power",
+     "outputs": [
+      "power"
+     ]
+    },
+    {
+     "call": "vcpmonitor5_get_energy",
+     "outputs": [
+      "energy"
+     ]
+    },
+    {
+     "call": "vcpmonitor5_get_charge",
+     "outputs": [
+      "charge"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "vcpmonitor6",
+   "name": "VCP Monitor 6 Click",
+   "mpn": "MIKROE-6101",
+   "path": "clicks/vcpmonitor6/lib_vcpmonitor6",
+   "bus": "i2c",
+   "address": 64,
+   "read": [
+    {
+     "call": "vcpmonitor6_get_bus_voltage",
+     "outputs": [
+      "voltage"
+     ]
+    },
+    {
+     "call": "vcpmonitor6_get_temperature",
+     "outputs": [
+      "temperature"
+     ]
+    },
+    {
+     "call": "vcpmonitor6_get_current",
+     "outputs": [
+      "current"
+     ]
+    },
+    {
+     "call": "vcpmonitor6_get_power",
+     "outputs": [
+      "power"
+     ]
+    },
+    {
+     "call": "vcpmonitor6_get_energy",
+     "outputs": [
+      "energy"
+     ]
+    },
+    {
+     "call": "vcpmonitor6_get_charge",
+     "outputs": [
+      "charge"
+     ]
+    }
+   ]
+  }
+ ]
+}
