@@ -103,6 +103,7 @@ static struct {
     TaskHandle_t task;
     SemaphoreHandle_t done;
     volatile bool stopping, online;
+    bool live;                         /* le pilote a démarré et n'a pas été arrêté, même si sa carte ne répond plus */
     bool started;                      /* vient de se mettre en marche : lire tout de suite */
     volatile oic_state_t state;
 } s;
@@ -277,11 +278,17 @@ static void withdraw(void) {
     s_info_ok = false;
     portEXIT_CRITICAL(&s_mux);
 }
+/* Éteint et endort la Click, qu'elle réponde encore ou non : à faire avant de lâcher son pilote. */
+static void halt(void) {
+    if (s.live) s.plugin->stop();
+    s.live = false;
+}
 static bool store(const char *data, size_t len, void *ctx) { (void)ctx; return !s.stopping && oic_store_write(data, len); }
 static bool fetch(known_t *k) {
     char url[sizeof RELEASES + OIC_ID_MAX + 8];
     snprintf(url, sizeof url, RELEASES "%s.oicp", k->id);
     withdraw();
+    halt();
     set_state(OIC_STATE_FETCHING);
     ESP_LOGI(TAG, "téléchargement du pilote %s", k->id);
     s.plugin = NULL;   /* sa place va être effacée */
@@ -308,7 +315,7 @@ static void run(void) {
     s_info_ok = true;
     for (int i = 0; i < VALUES_MAX; i++) { s.orders[i] = NAN; s.done_orders[i] = 0; }   /* un ordre d'avant ne vaut plus */
     portEXIT_CRITICAL(&s_mux);
-    s.started = true;
+    s.live = s.started = true;
     set_state(OIC_STATE_RUNNING);
     for (size_t i = 0; i < s.click->entity_count; i++)   /* le pilote démarre tout éteint : le dire */
         if (oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], 0);
@@ -359,7 +366,6 @@ static void update(void) {
     for (size_t i = 0; i < s.known_count; i++) {
         known_t *k = &s.known[i];
         if (!k->newer || strcmp(k->id, s.click->id) != 0) continue;
-        s.plugin->stop();
         if (fetch(k) && present()) run();
         else set_state(OIC_STATE_WAITING);
         return;
@@ -391,7 +397,7 @@ static void task(void *arg) {
         const int64_t left_ms = s.state == OIC_STATE_RUNNING ? (read_at - esp_timer_get_time()) / 1000 : SEARCH_PERIOD_MS;
         xSemaphoreTake(s_wake, pdMS_TO_TICKS(left_ms > 0 ? left_ms : 1));
     }
-    if (s.state == OIC_STATE_RUNNING) s.plugin->stop();
+    halt();
     xSemaphoreGive(s.done);
     vTaskDelete(NULL);
 }
