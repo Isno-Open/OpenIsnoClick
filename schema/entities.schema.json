@@ -21,7 +21,7 @@
       "additionalProperties": false,
       "required": ["name", "kind", "label"],
       "properties": {
-        "name": { "type": "string", "pattern": "^([a-z][a-z0-9_]*|\\{[a-z]+\\})(\\.([a-z][a-z0-9_]*|\\{[a-z]+\\}))*$" },
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.([a-z][a-z0-9_]*|\\{[a-z]+\\}))*$" },
         "kind": { "enum": ["number", "text", "enum", "binary", "timestamp"] },
         "class": { "type": "string" },
         "unit": { "type": "string" },

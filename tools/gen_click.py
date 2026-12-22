@@ -28,6 +28,8 @@ KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP = "number", "text
 KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP)
 FROM_RADIOS = "board.radios"
 BUS_I2C, BUS_SPI, BUS_UART = "i2c", "spi", "uart"
+# Les champs que le bloc d'un bus porte dans la déclaration de carte.
+BUS_FIELDS = {BUS_I2C: ("sda", "scl"), BUS_UART: ("tx", "rx")}
 SPI_PINS = ("sck", "miso", "mosi", "cs")
 RAIL_BUDGET = {"3v3": "max_ma_3v3", "5v": "max_ma_5v"}
 # Le préfixe sous lequel les entités d'une Click rejoignent celles du firmware.
@@ -201,6 +203,13 @@ def load_clicks(voc):
     return clicks
 
 
+def linked_bus(board, bus):
+    """Le bloc du bus câblé jusqu'au mikroBUS, ou None s'il n'existe pas ou décrit autre chose."""
+    block = board.get((board.get("mikrobus_link") or {}).get(bus))
+    fits = isinstance(block, dict) and all(isinstance(block.get(f), int) for f in BUS_FIELDS[bus])
+    return block if fits else None
+
+
 def connector_errors(click, board):
     """Ce qui empêche cette Click de marcher sur le mikroBUS de cette carte."""
     who = "%s sur %s" % (click["id"], board.get("id", "?"))
@@ -216,8 +225,8 @@ def connector_errors(click, board):
             needed |= set(SPI_PINS)
         elif link.get(chip["bus"]) is None:
             errors.append("%s : bus %s non câblé jusqu'au mikroBUS" % (who, chip["bus"]))
-        elif link[chip["bus"]] not in board:
-            errors.append("%s : le bus « %s » n'est pas déclaré par la carte" % (who, link[chip["bus"]]))
+        elif linked_bus(board, chip["bus"]) is None:
+            errors.append("%s : « %s » n'est pas un bus %s déclaré par la carte" % (who, link[chip["bus"]], chip["bus"]))
     errors += ["%s : broche %s absente du connecteur" % (who, p.upper()) for p in sorted(needed - set(pins))]
     rail = click["power"]["rail"]
     budget = link.get(RAIL_BUDGET[rail])
@@ -306,7 +315,6 @@ def generate_c(doc, board, clicks, voc):
     entities = expand(doc["provides"], board)
     classes = list(voc["classes"]) + voc["binary_classes"]
     fits = [c for c in clicks if not connector_errors(c, board)]
-    link = board.get("mikrobus_link") or {}
     out = [
         "/* ENGENDRÉ par OpenIsnoClick (tools/gen_click.py c). Ne pas modifier, ne pas commettre. */",
         "#pragma once", "#include <stddef.h>", "#include <stdint.h>", "",
@@ -354,7 +362,7 @@ def generate_c(doc, board, clicks, voc):
                 c_str(c["id"]), c_str(c["name"]), c_str(c["mpn"]), c_str(c["chips"][0]["compatible"]),
                 c["chips"][0].get("address", 0), c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])))]
         out += ["};"]
-    bus = board.get(link.get(BUS_I2C))   # un lien vers un bloc absent : aucune Click I2C, donc aucun bus
+    bus = linked_bus(board, BUS_I2C)
     if bus:
         out += ["", "/* Le bus I2C câblé jusqu'au mikroBUS. */", "#define OIC_I2C_SDA %d" % bus["sda"], "#define OIC_I2C_SCL %d" % bus["scl"]]
     return "\n".join(out) + "\n"

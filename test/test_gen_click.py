@@ -87,6 +87,7 @@ class Entities(Base):
         self.bad(["provides", 1, "name"], "room.alarm", "nom en double")
         self.bad(["provides", 1, "name"], "click.state", "préfixe réservé")
         self.bad(["provides", 1, "name"], "Room.State", "ne respecte pas")
+        self.bad(["provides", 5, "name"], "{n}.hours", "ne respecte pas")   # « click » pourrait remplir {n}
         self.bad(["provides", 1, "label"], {"fr": "État"}, "« en » absent")
         self.bad(["provides", 1, "typo"], 1, "champ inconnu")
         self.bad(["consumes", 0, "class"], "brightness", "classe inconnue")
@@ -131,7 +132,8 @@ class Clicks(Base):
             (["mikrobus"], None, "pas de mikroBUS"),
             (["mikrobus_link"], None, "mikrobus_link"),
             (["mikrobus_link", "i2c"], None, "bus i2c non câblé"),
-            (["i2c"], None, "n'est pas déclaré"),
+            (["i2c"], None, "n'est pas un bus i2c"),
+            (["mikrobus_link", "i2c"], "mikrobus", "n'est pas un bus i2c"),
             (["mikrobus_link", "max_ma_3v3"], 4, "5 mA demandés, 4 mA disponibles"),
             (["mikrobus_link", "max_ma_3v3"], None, "non fourni"),
         ):
