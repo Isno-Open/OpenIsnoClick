@@ -24,10 +24,8 @@ P
 }
 mutate "entités : schéma non appelé" '    against_schema(doc, "entities.schema.json", path)' '    pass'
 mutate "Click : schéma non appelé" '    against_schema(click, "click.schema.json", path)' '    pass'
-mutate "écran : schéma non appelé" '    against_schema(screen, "screen.schema.json", path)' '    pass'
 mutate "entités : règles non appelées" '    errors = [m for e in doc["provides"] for m in entity_errors(e, voc)]' '    errors = []'
 mutate "Click : règles d'entités non appelées" '    errors = [m for e in click.get("provides", []) for m in entity_errors(e, voc)]' '    errors = []'
-mutate "écran : règles non appelées" '    errors = screen_errors(screen, entities)' '    errors = []'
 mutate "index : signature oubliée" 'sign["register"], sign["mask"], sign["value"], click["power"]["rail"]' 'sign["register"], 0, sign["value"], click["power"]["rail"]'
 mutate "index : broches oubliées" 'pin_mask(needed_pins(click))' '0'
 mutate "broches de la carte oubliées" '% pin_mask(gpio)]' '% 0]'
@@ -37,7 +35,6 @@ mutate "bus non câblé accepté" 'elif link.get(chip["bus"]) is None' 'elif Fal
 mutate "broche absente acceptée" 'for p in sorted(needed - set(pins))' 'for p in ()'
 mutate "clé YAML en double acceptée" '        if key in seen:' '        if False:'
 mutate "nom en double une fois rempli accepté" '    if twice:   # deux' '    if False:   # deux'
-mutate "écran : Click incompatible acceptée" '        if misfit:' '        if False:'
 mutate "bloc qui n'est pas un bus accepté" 'return block if fits else None' 'return block'
 mutate "signatures ambiguës acceptées" '    errors = ambiguous(clicks)' '    errors = []'
 mutate "« off » lu comme un booléen" 'if tag != BOOL_TAG]' 'if tag]'

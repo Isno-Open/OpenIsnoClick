@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Un écran décrit en YAML, à la manière d'une carte de Home Assistant. Propriétaire : OpenIsnoClick. L'existence des entités et les bornes se contrôlent dans tools/gen_click.py.",
+  "$comment": "Un écran décrit en YAML, à la manière d'une carte de Home Assistant. Propriétaire : OpenIsnoClick. L'existence des entités, les bornes, les couleurs et les icônes (schema/screen.yaml) se contrôlent dans tools/gen_click.py.",
   "type": "object",
   "additionalProperties": false,
   "required": ["screen", "size", "items"],
@@ -11,22 +11,30 @@
   },
   "$defs": {
     "pair": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 1024 } },
-    "color": { "enum": ["white", "grey", "red", "orange", "yellow", "green", "cyan", "blue"] },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "words": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
     "item": {
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "at"],
       "properties": {
-        "type": { "enum": ["text", "entity", "graph", "gauge", "bar", "shutter", "icon"] },
+        "type": { "enum": ["text", "entity", "graph", "gauge", "bar", "shutter", "icon", "box"] },
         "at": { "$ref": "#/$defs/pair" },
         "size": { "$ref": "#/$defs/pair" },
         "text": { "type": "string", "minLength": 1 },
         "entity": { "type": "string" },
-        "icon": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "icon": { "$ref": "#/$defs/name" },
         "format": { "type": "string" },
         "range": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
-        "color": { "$ref": "#/$defs/color" },
-        "color_if": { "type": "object", "additionalProperties": { "$ref": "#/$defs/color" } }
+        "color": { "$ref": "#/$defs/name" },
+        "color_if": { "type": "object", "additionalProperties": { "$ref": "#/$defs/name" } },
+        "when": { "$ref": "#/$defs/words" },
+        "words": { "$ref": "#/$defs/words" },
+        "empty": { "type": "string", "minLength": 1 },
+        "align": { "enum": ["left", "center", "right"] },
+        "width": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "scale": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "span_s": { "type": "integer", "minimum": 1, "maximum": 604800 }
       }
     }
   }
