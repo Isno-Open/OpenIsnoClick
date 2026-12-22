@@ -17,7 +17,7 @@ int main(void) {
     assert(OIC_INPUT_COUNT == 1 && OIC_INPUTS[0].cls == OIC_CLASS_ILLUMINANCE);
     assert(OIC_CLICK_COUNT == 1);
     const oic_click_t *c = &OIC_CLICKS[0];
-    assert(strcmp(c->id, "veml7700-click") == 0 && c->i2c_address == 0x10 && c->period_s == 30 && c->entity_count == 1);
+    assert(strcmp(c->id, "veml7700-click") == 0 && c->i2c_address == 0x10 && c->id_register == 7 && c->id_mask == 0xFFFF && c->id_value == 0xC481 && c->period_s == 30 && c->entity_count == 1);
     assert(strcmp(c->entities[0].name, "click.illuminance") == 0 && strcmp(c->entities[0].unit, "lx") == 0);
     assert(strcmp(c->entities[0].label_fr, "Luminosité") == 0);
     assert(strcmp(OIC_DEVICE_CLASS[OIC_CLASS_ILLUMINANCE], "illuminance") == 0);

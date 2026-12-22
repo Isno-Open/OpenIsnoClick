@@ -9,9 +9,13 @@
 
 typedef enum {
     OIC_STATE_OFF = 0,   /* aucune Click choisie */
-    OIC_STATE_MISSING,   /* choisie, mais elle ne répond pas : absente, mal enfoncée, ou une autre carte */
+    OIC_STATE_MISSING,   /* cherchée, mais rien ne répond : absente, mal enfoncée, ou une autre carte */
     OIC_STATE_RUNNING,   /* elle répond */
 } oic_state_t;
+
+/* À la place d'un id : reconnaître la Click branchée, par sa signature (registre d'identité), en lecture seule.
+ * Jamais devinée par son adresse. Une Click sans signature (un écran) n'est pas reconnue : elle se choisit. */
+#define OIC_AUTO "auto"
 
 /* Une mesure vient d'être lue, ou n'est plus disponible (value = NAN : la Click ne répond plus). Appelée depuis
  * la tâche de lecture : ne pas y bloquer, ne pas y appeler oic_start ni oic_stop. */
@@ -25,3 +29,7 @@ esp_err_t oic_start(const char *id, oic_on_value_t on_value, void *ctx);
 /* Arrête la Click, endort sa puce et libère le bus. Attend la fin de la lecture en cours. */
 void oic_stop(void);
 oic_state_t oic_state(void);
+/* La Click en marche, ou celle qu'on cherche ; NULL : aucune choisie, ou rien de reconnu en OIC_AUTO. */
+const oic_click_t *oic_current(void);
+/* Cette Click se reconnaît-elle toute seule ? */
+bool oic_click_detectable(const oic_click_t *click);

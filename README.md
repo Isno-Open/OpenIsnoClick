@@ -84,10 +84,11 @@ Le dossier `openisnoclick/` est un composant ESP-IDF. Le firmware lui dit où so
 
 static void on_value(const oic_entity_t *e, float value, void *ctx) { /* Home Assistant, écran... ; NAN : plus de mesure */ }
 
-oic_start("veml7700-click", on_value, NULL);
+oic_start(OIC_AUTO, on_value, NULL);            // reconnaît la Click branchée
+oic_start("veml7700-click", on_value, NULL);    // ou celle-ci, choisie
 ```
 
-Exemple complet : [test/idf-app](test/idf-app). Une Click est reconnue par son registre d'identité avant d'être lue ; débranchée, elle est cherchée toutes les 5 secondes.
+Exemple complet : [test/idf-app](test/idf-app). Une Click est reconnue par la **signature** de sa puce (un registre d'identité, jamais l'adresse seule), en lecture seule. Deux Click de même signature sont refusées à la construction. Un écran comme l'OLED C, qui ne répond pas, ne se reconnaît pas : il se choisit.
 
 **État au 22/12/2026** : le socle (déclarations, contrôles, génération) et la lecture du VEML7700, pas encore essayée sur une vraie carte. Le dessin des écrans et les plugins viennent ensuite, voir [SPEC.md](SPEC.md) § 9.
 
