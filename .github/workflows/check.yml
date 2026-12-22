@@ -92,7 +92,7 @@ jobs:
           for d in json.load(open("/tmp/out/catalog.json"))["drivers"]:
               s = d["source"]
               print("- **%s** (%s) %s, pilote officiel [%s](https://github.com/%s/tree/%s/%s) non modifié. %s" % (d["name"], d["mpn"], d["version"], s["commit"][:7], s["repo"], s["commit"], s["path"],
-                    "Essayé sur : %s." % d["tested_on"] if d["tested_on"] else "Pas encore essayé sur une vraie carte."))
+                    "Essayé sur : %s." % d["tested_on"] if "tested_on" in d else "Pas encore essayé sur une vraie carte."))
               # La licence de chaque dépôt repris part avec ses pilotes.
               licenses = sorted(Path("/tmp/drivers/vendor", d["id"]).glob("LICENSE*"))
               if not licenses: raise SystemExit("::error::%s : pas de licence dans %s" % (d["id"], s["repo"]))
