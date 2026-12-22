@@ -336,6 +336,7 @@ static void run(void) {
     strlcpy(s_info.id, s.click->id, sizeof s_info.id);
     strlcpy(s_info.name, s.click->name, sizeof s_info.name);
     strlcpy(s_info.mpn, s.click->mpn, sizeof s_info.mpn);
+    s_info.display = s.click->width != 0;
     if (!++s_info.run) s_info.run = 1;
     s_info_ok = true;
     for (int i = 0; i < VALUES_MAX; i++) { s.orders[i] = NAN; s.done_orders[i] = 0; }   /* un ordre d'avant ne vaut plus */

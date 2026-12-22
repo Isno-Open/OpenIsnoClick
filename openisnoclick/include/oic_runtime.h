@@ -64,6 +64,7 @@ oic_state_t oic_state(void);
 /* Une copie de la déclaration de la Click en marche, sans ses entités ; faux s'il n'y en a pas. */
 typedef struct {
     char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24];
+    bool display;   /* un écran : aucune mesure à annoncer */
     uint32_t run;   /* change à chaque mise en marche, donc avec la Click ou la version de son pilote ; jamais 0 */
 } oic_info_t;
 bool oic_info(oic_info_t *out);

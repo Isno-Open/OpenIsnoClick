@@ -169,10 +169,10 @@ void oic_service_announce(void) {
     if (!a || !s_host->box(&a->box)) { free(a); return; }
     announced_load(a->before);
     const int n = measures(a->m);
-    const bool running = oic_info(&a->info) && n > 0;
+    const bool up = oic_info(&a->info), running = up && n > 0;
     /* Effacer une annonce fait oublier à Home Assistant les réglages de l'entité : seulement si l'utilisateur a retiré
-     * la Click, ou si une AUTRE est branchée. Débranchée, elle devient indisponible. */
-    const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE);
+     * la Click, ou si une AUTRE est branchée, écran compris. Débranchée, elle devient indisponible. */
+    const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE) || (up && a->info.display);
     for (int i = 0; running && i < n; i++) {
         if (!oic_ha_config_topic(&a->box, oic_ha_component(a->m[i].kind), a->m[i].slug, a->topic, sizeof a->topic)
             || !oic_ha_config(&a->box, a->info.name, a->info.mpn, &a->m[i], a->config, sizeof a->config)
