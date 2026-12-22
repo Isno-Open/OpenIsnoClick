@@ -1,4 +1,4 @@
-/* Police bitmap de 5 x 7 points : les caractères ASCII imprimables, puis « ° » et « € », dessinés ici.
+/* Police bitmap de 5 x 7 points, plus une rangée pour les jambages : les caractères ASCII imprimables, puis « ° » et « € », dessinés ici.
  *
  * Reprise de la police « classique » d'Adafruit GFX (glcdfont.c), sous licence BSD :
  *

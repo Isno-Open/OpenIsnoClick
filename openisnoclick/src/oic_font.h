@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 #define OIC_GLYPH_W     5
-#define OIC_GLYPH_H     7
+#define OIC_GLYPH_H     8                   /* 7, et le jambage de g, j, p, q, y */
 #define OIC_CELL_W      (OIC_GLYPH_W + 1)   /* une colonne d'espace */
 #define OIC_FONT_FIRST  0x20
 #define OIC_FONT_DEGREE 0x7F                /* après l'ASCII imprimable */

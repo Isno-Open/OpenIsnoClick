@@ -76,7 +76,7 @@ class Refusals(Screens):
 
     def test_place(self):
         self.bad(["items", 1, "at"], [1, 16], "sort de l'écran")
-        self.bad_item({"type": "text", "text": "I", "at": [0, 90]}, "sort de l'écran")
+        self.bad_item({"type": "text", "text": "I", "at": [0, 89]}, "sort de l'écran")
         self.bad_item({"type": "text", "text": "I", "at": [92, 0]}, "sort de l'écran")
         self.bad_item({"type": "text", "text": "I", "at": [4, 0], "align": "right"}, "sort de l'écran")
         self.bad_item({"type": "icon", "icon": "sun", "at": [81, 0], "scale": 2}, "sort de l'écran")
@@ -135,6 +135,7 @@ class Drawing(Screens):
         """Un I de 5 x 7 points, au bon endroit, à la bonne taille."""
         self.assertEqual(self.lit(self.draw({}, {"type": "text", "text": "I", "at": [10, 20]})),
                          {(12, y) for y in range(20, 27)} | {(x, y) for x in (11, 13) for y in (20, 26)})
+        self.assertEqual(max(y for _, y in self.lit(self.draw({}, {"type": "text", "text": "p", "at": [0, 0]}))), 7)   # son jambage
         big = self.lit(self.draw({}, {"type": "text", "text": "I", "at": [0, 0], "scale": 3}))
         self.assertEqual((len(big), max(big)), (11 * 9, (11, 20)))
 
