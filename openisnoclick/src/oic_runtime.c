@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "oic_driver.h"
+#include "oic_loader.h"
 
 const oic_click_t *oic_click_find(const char *id) {
 #if OIC_CLICK_COUNT > 0
@@ -26,6 +26,8 @@ esp_err_t oic_start(const char *id, oic_on_value_t on_value, void *ctx) {
     return ESP_ERR_NOT_FOUND;
 }
 void oic_stop(void) {}
+void oic_set_driver_slot(uint32_t flash_addr) { (void)flash_addr; }
+void oic_driver_ready(void) {}
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
 const oic_click_t *oic_current(void) { return NULL; }
 
@@ -33,6 +35,7 @@ const oic_click_t *oic_current(void) { return NULL; }
 
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -41,8 +44,10 @@ static const char *TAG = "click";
 
 #define I2C_HZ          100000
 #define I2C_TIMEOUT_MS  50
-#define TASK_STACK      3072
+#define TASK_STACK      6144   /* la vérification de la signature (PSA) */
 #define TASK_PRIORITY   3
+/* Mesures qu'une Click rend au plus en une lecture. */
+#define VALUES_MAX      8
 /* Une lecture ratée peut être un parasite ; trois de suite, la Click est partie. */
 #define READ_FAILS_MAX  3
 /* Une Click absente se cherche plus souvent qu'elle ne se lit : on vient sans doute de l'enfoncer. */
@@ -53,29 +58,41 @@ static const char *TAG = "click";
 static struct {
     bool detect;                /* OIC_AUTO : click se découvre */
     const oic_click_t *volatile click;
-    const oic_driver_t *driver;
+    const oic_plugin_t *plugin;
     oic_on_value_t on_value;
     void *ctx;
     i2c_master_bus_handle_t bus;
     i2c_master_dev_handle_t dev;
     TaskHandle_t task;
-    SemaphoreHandle_t done;
+    SemaphoreHandle_t done, wake;   /* wake : un arrêt demandé, ou un pilote arrivé */
+    volatile bool stopping;
     volatile oic_state_t state;
 } s;
 
-static bool rd16(void *ctx, uint8_t reg, uint16_t *value) {
-    (void)ctx;
-    uint8_t b[2];
-    if (i2c_master_transmit_receive(s.dev, &reg, 1, b, sizeof b, I2C_TIMEOUT_MS) != ESP_OK) return false;
-    *value = (uint16_t)(b[0] | b[1] << 8);
-    return true;
+static uint32_t s_slot;
+static bool s_has_slot;
+void oic_set_driver_slot(uint32_t flash_addr) { s_slot = flash_addr; s_has_slot = true; }
+void oic_driver_ready(void) { if (s.wake) xSemaphoreGive(s.wake); }
+
+/* Ce que le pilote reçoit. Il ne parle qu'à la puce de sa Click : une autre adresse est refusée. */
+static bool h_i2c(uint8_t address, const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_len) {
+    if (!s.dev || !s.click || address != s.click->i2c_address) return false;
+    if (tx_len && rx_len) return i2c_master_transmit_receive(s.dev, tx, tx_len, rx, rx_len, I2C_TIMEOUT_MS) == ESP_OK;
+    if (rx_len) return i2c_master_receive(s.dev, rx, rx_len, I2C_TIMEOUT_MS) == ESP_OK;
+    return i2c_master_transmit(s.dev, tx, tx_len, I2C_TIMEOUT_MS) == ESP_OK;
 }
-static bool wr16(void *ctx, uint8_t reg, uint16_t value) {
-    (void)ctx;
-    uint8_t b[3] = { reg, (uint8_t)value, (uint8_t)(value >> 8) };
-    return i2c_master_transmit(s.dev, b, sizeof b, I2C_TIMEOUT_MS) == ESP_OK;
+static void h_delay_us(uint32_t us) {
+    const uint32_t tick_us = 1000000u / configTICK_RATE_HZ;
+    if (us < tick_us) esp_rom_delay_us(us);
+    else vTaskDelay(us / tick_us + 2);   /* +1 : l'arrondi ; +1 : le tick déjà entamé */
 }
-static void wait_ms(void *ctx, uint32_t ms) { (void)ctx; vTaskDelay(pdMS_TO_TICKS(ms) + 1); }
+/* Les capteurs n'ont que l'I2C. Le SPI et les broches viendront avec l'écran ; d'ici là, refusés sans planter. */
+static bool h_spi_setup(uint32_t hz, uint8_t mode) { (void)hz; (void)mode; return false; }
+static bool h_spi(const uint8_t *tx, uint8_t *rx, size_t len) { (void)tx; (void)rx; (void)len; return false; }
+static void h_pin_output(oic_pin_t pin, bool level) { (void)pin; (void)level; }
+static void h_pin_input(oic_pin_t pin) { (void)pin; }
+static bool h_pin_read(oic_pin_t pin) { (void)pin; return false; }
+static const oic_host_t HOST = { OIC_PLUGIN_ABI, h_i2c, h_spi_setup, h_spi, h_pin_output, h_pin_input, h_pin_read, h_delay_us };
 
 /* Adresse la puce de cette Click. */
 static bool attach(const oic_click_t *click) {
@@ -86,18 +103,27 @@ static bool attach(const oic_click_t *click) {
 /* Quelqu'un répond-il à cette adresse ? Sans registre lu ni erreur au journal quand il n'y a personne. */
 static bool answers(const oic_click_t *click) { return i2c_master_probe(s.bus, click->i2c_address, I2C_TIMEOUT_MS) == ESP_OK; }
 
-/* OIC_AUTO : la Click dont la signature correspond, seulement si son pilote est là. Rien n'est écrit. */
+/* OIC_AUTO : la Click dont la signature correspond. Rien n'est écrit, et son pilote n'est pas nécessaire. */
 static void detect(void) {
     for (size_t i = 0; i < OIC_CLICK_COUNT; i++) {
         const oic_click_t *c = &OIC_CLICKS[i];
-        const oic_driver_t *driver = oic_driver_find(c->compatible);
-        uint16_t id = 0;
-        if (!driver || c->entity_count > OIC_VALUES_MAX || !oic_click_detectable(c) || !answers(c)) continue;
-        if (!attach(c) || !rd16(NULL, c->id_register, &id) || (id & c->id_mask) != c->id_value) continue;
-        s.driver = driver;
+        uint8_t b[2];
+        if (c->entity_count > VALUES_MAX || !oic_click_detectable(c) || !answers(c) || !attach(c)) continue;
+        if (i2c_master_transmit_receive(s.dev, &c->id_register, 1, b, sizeof b, I2C_TIMEOUT_MS) != ESP_OK) continue;
+        if (((b[0] | b[1] << 8) & c->id_mask) != c->id_value) continue;
+        ESP_LOGI(TAG, "%s reconnue", c->name);
         s.click = c;
         return;
     }
+}
+
+/* Le pilote de la Click trouvée. Faux : à télécharger, ou refusé (oic_loader.h dit pourquoi au journal). */
+static bool load(void) {
+    if (s.plugin) return true;
+    if (!s_has_slot || oic_loader_open(s_slot, s.click->id, &HOST, &s.plugin) != ESP_OK) return false;
+    if (s.plugin->kind == OIC_KIND_SENSOR && s.plugin->start && s.plugin->read && s.plugin->stop) return true;
+    s.plugin = NULL;
+    return false;
 }
 
 static void lost(void) {
@@ -106,24 +132,31 @@ static void lost(void) {
         for (size_t i = 0; i < s.click->entity_count; i++) s.on_value(&s.click->entities[i], NAN, s.ctx);
     }
     s.state = OIC_STATE_MISSING;
+    s.plugin = NULL;
     if (s.detect) s.click = NULL;   /* la suivante sera peut-être une autre */
+}
+
+static void search(void) {
+    if (s.detect && !s.click) detect();
+    if (!s.click || !answers(s.click)) {
+        s.state = OIC_STATE_MISSING;
+        if (s.detect) { s.click = NULL; s.plugin = NULL; }
+        return;
+    }
+    if (!load()) { s.state = OIC_STATE_NO_DRIVER; return; }
+    if (!s.plugin->start()) { s.state = OIC_STATE_MISSING; return; }
+    ESP_LOGI(TAG, "%s en marche, lue toutes les %u s", s.click->name, s.click->period_s);
+    s.state = OIC_STATE_RUNNING;
 }
 
 static void task(void *arg) {
     (void)arg;
-    const oic_i2c_t bus = { rd16, wr16, wait_ms, NULL };
-    float values[OIC_VALUES_MAX];
+    float values[VALUES_MAX];
     int fails = 0;
-    for (;;) {
-        /* Une Click se reconnaît (registre d'identité) avant d'être lue : l'adresse seule ne dit pas qui répond. */
-        if (s.detect && !s.click) detect();
-        if (s.state != OIC_STATE_RUNNING && s.click && answers(s.click) && s.driver->start(&bus)) {
-            ESP_LOGI(TAG, "%s reconnue, lue toutes les %u s", s.click->name, s.click->period_s);
-            s.state = OIC_STATE_RUNNING;
-            fails = 0;
-        }
+    while (!s.stopping) {
+        if (s.state != OIC_STATE_RUNNING) { search(); fails = 0; }
         if (s.state == OIC_STATE_RUNNING) {
-            if (s.driver->read(&bus, values)) {
+            if (s.plugin->read(values)) {
                 fails = 0;
                 for (size_t i = 0; i < s.click->entity_count; i++) s.on_value(&s.click->entities[i], values[i], s.ctx);
             } else if (++fails >= READ_FAILS_MAX) {
@@ -131,9 +164,9 @@ static void task(void *arg) {
             }
         }
         uint32_t ms = s.state == OIC_STATE_RUNNING ? s.click->period_s * 1000u : s.click ? SEARCH_PERIOD_MS : DETECT_PERIOD_MS;
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms))) break;   /* oic_stop */
+        xSemaphoreTake(s.wake, pdMS_TO_TICKS(ms));
     }
-    if (s.state == OIC_STATE_RUNNING) s.driver->stop(&bus);
+    if (s.state == OIC_STATE_RUNNING) s.plugin->stop();
     xSemaphoreGive(s.done);
     vTaskDelete(NULL);
 }
@@ -142,12 +175,14 @@ static void release(void) {
     if (s.dev) i2c_master_bus_rm_device(s.dev);
     if (s.bus) i2c_del_master_bus(s.bus);
     if (s.done) vSemaphoreDelete(s.done);
+    if (s.wake) vSemaphoreDelete(s.wake);
     memset(&s, 0, sizeof s);
 }
 
 void oic_stop(void) {
     if (!s.task) return;
-    xTaskNotifyGive(s.task);
+    s.stopping = true;
+    xSemaphoreGive(s.wake);
     xSemaphoreTake(s.done, portMAX_DELAY);
     release();
 }
@@ -155,10 +190,9 @@ void oic_stop(void) {
 esp_err_t oic_start(const char *id, oic_on_value_t on_value, void *ctx) {
     const bool detect = id && strcmp(id, OIC_AUTO) == 0;
     const oic_click_t *click = oic_click_find(id);
-    const oic_driver_t *driver = click ? oic_driver_find(click->compatible) : NULL;
-    if (!detect && (!driver || !click->i2c_address || click->entity_count > OIC_VALUES_MAX)) return ESP_ERR_NOT_FOUND;
+    if (!detect && (!click || !click->i2c_address || click->entity_count > VALUES_MAX)) return ESP_ERR_NOT_FOUND;
     oic_stop();
-    s.detect = detect; s.click = click; s.driver = driver; s.on_value = on_value; s.ctx = ctx;
+    s.detect = detect; s.click = click; s.on_value = on_value; s.ctx = ctx;
     s.state = OIC_STATE_MISSING;
     i2c_master_bus_config_t bus = {
         .i2c_port = -1, .sda_io_num = OIC_I2C_SDA, .scl_io_num = OIC_I2C_SCL, .clk_source = I2C_CLK_SRC_DEFAULT,
@@ -166,7 +200,7 @@ esp_err_t oic_start(const char *id, oic_on_value_t on_value, void *ctx) {
     };
     esp_err_t e = i2c_new_master_bus(&bus, &s.bus);
     if (e == ESP_OK && click && !attach(click)) e = ESP_FAIL;
-    if (e == ESP_OK && !(s.done = xSemaphoreCreateBinary())) e = ESP_ERR_NO_MEM;
+    if (e == ESP_OK && (!(s.done = xSemaphoreCreateBinary()) || !(s.wake = xSemaphoreCreateBinary()))) e = ESP_ERR_NO_MEM;
     if (e == ESP_OK && xTaskCreate(task, "click", TASK_STACK, NULL, TASK_PRIORITY, &s.task) != pdPASS) e = ESP_ERR_NO_MEM;
     if (e != ESP_OK) { ESP_LOGE(TAG, "%s : %s", id, esp_err_to_name(e)); s.task = NULL; release(); }
     return e;

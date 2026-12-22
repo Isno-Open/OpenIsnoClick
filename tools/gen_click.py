@@ -189,6 +189,8 @@ def load_click(path, voc):
             errors.append("%s : une signature se lit sur l'I2C" % chip["compatible"])
         if sign and sign["value"] & ~sign["mask"]:
             errors.append("%s : signature impossible, « value » a des bits hors de « mask »" % chip["compatible"])
+    if ("provides" in click) == ("display" in click):
+        errors.append("une Click fournit des mesures (« provides ») ou un écran (« display »), l'un des deux")
     if ("provides" in click) != ("period_s" in click):
         errors.append("« period_s » va avec « provides » : le rythme de lecture des mesures")
     if errors:
@@ -370,7 +372,8 @@ def generate_c(doc, board, clicks, voc):
     out += ["", "typedef struct {", "    const char *id, *name, *mpn, *compatible;", "    uint8_t i2c_address;       /* 0 : pas sur l'I2C */",
             "    uint8_t id_register;       /* la signature : registre lu, bits retenus, valeur attendue */",
             "    uint16_t id_mask, id_value;   /* id_mask 0 : la Click ne se reconnaît pas seule, elle se choisit */",
-            "    uint16_t period_s;", "    const oic_entity_t *entities;", "    size_t entity_count;", "} oic_click_t;", ""]
+            "    uint16_t period_s;", "    const oic_entity_t *entities;", "    size_t entity_count;",
+            "    uint16_t width, height;    /* un écran ; 0 : un capteur */", "} oic_click_t;", ""]
     for c in fits:
         if c.get("provides"):
             out += ["static const oic_entity_t OIC_%s_ENTITIES[] = {" % c_name(c["id"])]
@@ -382,9 +385,11 @@ def generate_c(doc, board, clicks, voc):
         for c in fits:
             table = "OIC_%s_ENTITIES" % c_name(c["id"])
             sign = c["chips"][0].get("signature", {"register": 0, "mask": 0, "value": 0})
-            out += ["    { %s, %s, %s, %s, 0x%02X, 0x%02X, 0x%04X, 0x%04X, %d, %s, %d }," % (
+            screen = c.get("display", {"width": 0, "height": 0})
+            out += ["    { %s, %s, %s, %s, 0x%02X, 0x%02X, 0x%04X, 0x%04X, %d, %s, %d, %d, %d }," % (
                 c_str(c["id"]), c_str(c["name"]), c_str(c["mpn"]), c_str(c["chips"][0]["compatible"]),
-                c["chips"][0].get("address", 0), sign["register"], sign["mask"], sign["value"], c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])))]
+                c["chips"][0].get("address", 0), sign["register"], sign["mask"], sign["value"], c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])),
+                screen["width"], screen["height"])]
         out += ["};"]
     bus = linked_bus(board, BUS_I2C)
     if bus:

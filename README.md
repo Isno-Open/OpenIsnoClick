@@ -6,7 +6,7 @@ Utilisé en sous-module par [OpenProfalux](https://github.com/Isno-Open/OpenProf
 
 ## Ce qu'on ne refait pas
 
-- **Les pilotes de capteurs** : on s'appuie sur les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib), qui couvrent déjà SHT4x, BME680, BMP280… On n'écrit un pilote que s'il n'existe pas, comme celui de l'écran SSD1351, ou s'il mesure faux : celui du VEML7700 (voir [veml7700.c](openisnoclick/src/veml7700.c)).
+- **Les pilotes** : on prend les [pilotes officiels de MikroE](https://github.com/MikroElektronika/mikrosdk_click_v2) (licence MIT), **sans en modifier une ligne**. La déclaration d'une Click pointe sur leur dépôt, à un commit précis ; une petite passerelle ([plugin/mikrosdk](plugin/mikrosdk)) leur fournit ce qu'ils attendent. Quelques lignes de colle relient chaque pilote à nos mesures ou à nos écrans.
 
 ## Le principe
 
@@ -19,10 +19,15 @@ Tout est **entité** : une donnée qui a un nom, une nature et, pour une mesure,
 - **Une Click et un firmware ne se connaissent pas** : ils se rejoignent par la classe. Rien ne se branche d'office, l'utilisateur choisit.
 
 ```yaml
-# clicks/veml7700-click.yaml
-id: veml7700-click
-name: VEML7700 Click
+# clicks/ambient6-click.yaml
+id: ambient6-click
+name: Ambient 6 Click
 mpn: MIKROE-3444
+driver:   # le pilote officiel de MikroE, à une version exacte
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/ambient6/lib_ambient6
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
 chips:
   - compatible: vishay,veml7700
     bus: i2c
@@ -68,7 +73,7 @@ Le générateur lit deux blocs de la déclaration de carte : `mikrobus` (le GPIO
 ```bash
 python3 tools/gen_click.py check                                  # toutes les Click
 python3 tools/gen_click.py entities entities.yaml carte.json      # les entités d'un firmware sur une carte
-python3 tools/gen_click.py screen ecran.yaml entities.yaml carte.json veml7700-click
+python3 tools/gen_click.py screen ecran.yaml entities.yaml carte.json ambient6-click
 python3 tools/gen_click.py c entities.yaml carte.json oic.h       # les tables C, à la construction
 python3 tools/gen_click.py ts vocabulary.ts                       # le vocabulaire des interfaces
 ```
@@ -85,12 +90,23 @@ Le dossier `openisnoclick/` est un composant ESP-IDF. Le firmware lui dit où so
 static void on_value(const oic_entity_t *e, float value, void *ctx) { /* Home Assistant, écran... ; NAN : plus de mesure */ }
 
 oic_start(OIC_AUTO, on_value, NULL);            // reconnaît la Click branchée
-oic_start("veml7700-click", on_value, NULL);    // ou celle-ci, choisie
+oic_start("ambient6-click", on_value, NULL);    // ou celle-ci, choisie
 ```
 
 Exemple complet : [test/idf-app](test/idf-app). Une Click est reconnue par la **signature** de sa puce (un registre d'identité, jamais l'adresse seule), en lecture seule. Deux Click de même signature sont refusées à la construction. Un écran comme l'OLED C, qui ne répond pas, ne se reconnaît pas : il se choisit.
 
-**État au 22/12/2026** : le socle (déclarations, contrôles, génération) et la lecture du VEML7700, pas encore essayée sur une vraie carte. Le dessin des écrans et les plugins viennent ensuite, voir [SPEC.md](SPEC.md) § 9.
+## Les pilotes se téléchargent
+
+Aucun pilote n'est dans le firmware. À chaque fusion sur `main`, la CI compile les pilotes, les essaie dans l'émulateur de l'ESP32-S3, les signe et les publie dans les [releases](https://github.com/Isno-Open/OpenIsnoClick/releases), avec un `catalog.json`. Le firmware ne charge qu'un pilote signé, prévu pour sa puce et pour la Click trouvée.
+
+Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses variables (44 octets pour l'Ambient 6), et la protection de la mémoire reste active.
+
+| Click | Pilote | Taille |
+|---|---|---:|
+| Ambient 6 (MIKROE-3444) | luminosité, réglage automatique de la nuit au plein soleil | 3,7 Ko |
+| OLED C (MIKROE-1585) | écran couleur 96 x 96 | 2,2 Ko |
+
+**État au 22/12/2026** : les deux pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Restent le téléchargement par le firmware et le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 
@@ -130,7 +146,7 @@ Chaque firmware publie son dictionnaire de données (`radio.868.rssi`, `rx.last.
 | Carte Click | OpenProfalux | OpenXtraflame | OpenRFTest |
 |---|---|---|---|
 | OLED C (écran) | radio en direct, volet animé après un ordre | à venir : état du poêle, températures, puissance | à venir : réception seule, coupé par défaut |
-| Capteurs I2C (premier : la Click VEML7700, MIKROE-3444) | à venir : mesures dans Home Assistant | à venir : idem, plus sonde d'ambiance | non prévu |
+| Capteurs I2C (premier : la Click Ambient 6, MIKROE-3444) | à venir : mesures dans Home Assistant | à venir : idem, plus sonde d'ambiance | non prévu |
 
 ## Plus tard
 

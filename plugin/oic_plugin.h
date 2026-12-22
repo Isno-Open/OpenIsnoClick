@@ -1,0 +1,61 @@
+#pragma once
+/* Le contrat entre un pilote de Click et le firmware qui le charge.
+ *
+ * Un pilote est compilé à part, écrit en flash et exécuté sur place (ESP32-S3). Il ne connaît du firmware que
+ * oic_host_t, et le firmware ne connaît de lui que oic_plugin_t. Les broches portent leur nom mikroBUS : le même
+ * pilote sert sur toute carte qui a ce connecteur. */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* À augmenter dès que oic_host_t, oic_plugin_t ou oic_image_t change : un firmware refuse un autre contrat. */
+#define OIC_PLUGIN_ABI   1u
+#define OIC_PLUGIN_MAGIC 0x5043494Fu   /* « OICP » */
+#define OIC_CHIP_ESP32S3 9u            /* esp_chip_id_t */
+#define OIC_SIGNATURE_LEN 64           /* ECDSA P-256, r puis s, à la suite de l'image */
+
+typedef enum { OIC_PIN_AN, OIC_PIN_RST, OIC_PIN_CS, OIC_PIN_SCK, OIC_PIN_MISO, OIC_PIN_MOSI, OIC_PIN_PWM, OIC_PIN_INT,
+               OIC_PIN_RX, OIC_PIN_TX, OIC_PIN_SCL, OIC_PIN_SDA, OIC_PIN_COUNT } oic_pin_t;
+
+/* Ce que le firmware prête au pilote. Une fonction qui rend un bool dit si l'échange a eu lieu. */
+typedef struct {
+    uint32_t abi;
+    bool (*i2c)(uint8_t address, const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_len);
+    bool (*spi_setup)(uint32_t hz, uint8_t mode);
+    bool (*spi)(const uint8_t *tx, uint8_t *rx, size_t len);   /* CS n'est pas touché : le pilote le tient */
+    void (*pin_output)(oic_pin_t pin, bool level);
+    void (*pin_input)(oic_pin_t pin);
+    bool (*pin_read)(oic_pin_t pin);
+    void (*delay_us)(uint32_t us);
+} oic_host_t;
+
+typedef enum { OIC_KIND_SENSOR = 1, OIC_KIND_DISPLAY = 2 } oic_plugin_kind_t;
+
+/* Ce que le pilote offre. Les fonctions d'une autre nature que `kind` sont NULL. */
+typedef struct {
+    uint32_t kind;
+    bool (*start)(void);              /* reconnaît et règle la puce ; faux : absente, ou une autre */
+    void (*stop)(void);               /* la laisse au repos */
+    bool (*read)(float *values);      /* capteur : dans l'ordre des `provides` de la déclaration */
+    bool (*window)(uint16_t x, uint16_t y, uint16_t w, uint16_t h);   /* écran : la zone à remplir */
+    bool (*pixels)(const uint8_t *rgb565_be, size_t len);             /* écran : ses points, ligne par ligne */
+    bool (*brightness)(uint8_t percent);                              /* écran : 0 éteint la dalle */
+} oic_plugin_t;
+
+typedef const oic_plugin_t *(*oic_plugin_entry_t)(const oic_host_t *host);
+
+/* Tête de l'image. ram_* : les variables du pilote, que le firmware pose dans la zone réservée avant l'entrée. */
+typedef struct {
+    uint32_t magic, abi, chip, size;   /* size : l'image entière, sans la signature */
+    uint32_t entry;
+    uint32_t ram_src, ram_addr, ram_init, ram_total;
+    char id[32], version[16];
+} oic_image_t;
+
+/* Où un pilote est lié : 64 Ko en haut de la fenêtre flash (vue instructions et vue données, mêmes pages), loin de
+ * ce qu'ESP-IDF attribue depuis le bas ; et 2 Ko en haut de la mémoire RTC lente, à adresse fixe. */
+#define OIC_PLUGIN_IBUS     0x43FC0000u
+#define OIC_PLUGIN_DBUS     0x3DFC0000u
+#define OIC_PLUGIN_MAX_SIZE 0x10000u
+#define OIC_PLUGIN_RAM      0x50001000u
+#define OIC_PLUGIN_RAM_SIZE 0x800u
