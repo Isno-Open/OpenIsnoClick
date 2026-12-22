@@ -2,6 +2,8 @@ name: Contrôles
 on:
   push: { branches: [main] }
   pull_request:
+permissions:
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -10,8 +12,10 @@ jobs:
       - run: pip install --break-system-packages PyYAML jsonschema
       - run: python3 tools/gen_click.py check
       - run: python3 test/test_gen_click.py
+      - run: python3 test/test_plugin_tools.py
       - run: test/mutations.sh
-      - run: test/driver/run.sh
+      - name: Les pilotes sur le poste, avec le code de MikroE et une puce simulée
+        run: test/plugin/run.sh
   build:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1
@@ -23,3 +27,70 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh" >/dev/null
           cd test/idf-app && idf.py set-target ${{ matrix.target }} && idf.py build
+  # Les pilotes tels qu'ils seront publiés, chargés dans l'émulateur de l'ESP32-S3.
+  drivers:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Construire, signer avec une clef d'essai, charger
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" >/dev/null
+          test/emulator/run.sh /tmp/emulator
+      - name: Un pilote qui change change de version
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" >/dev/null
+          code=$(curl -sSL -o /tmp/published.json -w '%{http_code}' https://github.com/${{ github.repository }}/releases/latest/download/catalog.json)
+          case "$code" in
+            200) python tools/catalog.py check /tmp/emulator /tmp/published.json ;;
+            404) echo "rien de publié encore"; python tools/catalog.py check /tmp/emulator ;;
+            *) echo "::error::catalogue publié illisible (HTTP $code)"; exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: drivers
+          path: |
+            /tmp/emulator/*.oicp
+            /tmp/emulator/vendor/*/LICENSE*
+          if-no-files-found: error
+
+  # Après une fusion, et seulement là : signer et publier. La clef n'existe que dans l'environnement « publish »,
+  # réservé à main ; une PR ne peut pas la lire. Rien n'est compilé ici : la clef ne côtoie pas le code repris.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, build, drivers]
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: write
+    concurrency: publish
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install --break-system-packages PyYAML
+      - uses: actions/download-artifact@v8
+        with: { name: drivers, path: /tmp/drivers }
+      - name: Signer et publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.CLICK_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077; printf '%s\n' "$SIGNING_KEY" > /tmp/key.pem; trap 'rm -f /tmp/key.pem' EXIT
+          published=()
+          if gh release view --json tagName > /dev/null 2>&1; then
+            gh release download --pattern catalog.json --output /tmp/published.json; published=(/tmp/published.json)
+          fi
+          code=0; python3 tools/catalog.py make /tmp/key.pem /tmp/drivers /tmp/out "${published[@]}" || code=$?
+          if [ "$code" = 3 ]; then echo "aucun pilote nouveau"; exit 0; fi
+          [ "$code" = 0 ] || exit "$code"
+          cp "$(find /tmp/drivers/vendor -name 'LICENSE*' | head -1)" /tmp/out/LICENSE-mikrosdk_click_v2.md
+          python3 - > /tmp/notes.md <<'P'
+          import json
+          print("Pilotes compilés et signés par la CI, à partir du code relu et fusionné ici.\n")
+          for d in json.load(open("/tmp/out/catalog.json"))["drivers"]:
+              s = d["source"]
+              print("- **%s** (%s) %s, pilote officiel [%s](https://github.com/%s/tree/%s/%s) non modifié" % (d["name"], d["mpn"], d["version"], s["commit"][:7], s["repo"], s["commit"], s["path"]))
+          P
+          gh release create "drivers-${{ github.run_number }}" /tmp/out/* --target "$GITHUB_SHA" --title "Pilotes du $(date +%d/%m/%Y)" --notes-file /tmp/notes.md --latest

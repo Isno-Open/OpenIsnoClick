@@ -1,16 +1,23 @@
-# Click VEML7700 de MikroElektronika : capteur de lumière ambiante Vishay.
+# Ambient 6 Click de MikroElektronika : capteur de lumière ambiante, puce VEML7700 de Vishay.
 #
 # Sources :
 #  [1] Vishay, fiche du VEML7700, document 84286, rév. 1.8 (28/11/2024), lue le 22/12/2026 : adresse I2C
 #      fixe sur 7 bits 0x10 ; VDD de 2,5 à 3,6 V, donc le rail 3,3 V et jamais le 5 V ; registre 07h
 #      (Device ID), octet de poids faible 81h, octet de poids fort C4h pour cette adresse.
-#  [2] Vishay, note d'application 84323 (06/03/2025) : calcul des lux, dans openisnoclick/src/veml7700.c.
+#  [2] Vishay, note d'application 84323 (06/03/2025) : calcul des lux, dans ambient6-click.c.
 #
 # `max_ma` est un PLAFOND CHOISI, pas un relevé : il couvre la puce et la LED témoin de la carte. À mesurer.
 # `period_s` est un choix : une lumière du jour ne change pas plus vite.
-id: veml7700-click
-name: VEML7700 Click
+id: ambient6-click
+name: Ambient 6 Click
 mpn: MIKROE-3444
+# Notre pilote : la colle (ambient6-click.c) et, sans une ligne modifiée, le pilote officiel de MikroE, pris à
+# cette version exacte à la construction. Une mise à jour change `commit` et `version`, par une PR.
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/ambient6/lib_ambient6
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438   # 16/04/2026
 chips:
   - compatible: vishay,veml7700
     bus: i2c

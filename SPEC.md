@@ -108,7 +108,8 @@ items:
 
 ## 7. Les pilotes
 
-- **On n'écrit pas les pilotes de capteurs** : on reprend les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib) (MIT), qui couvrent SHT4x, BME680, BMP280. On relit le pilote contre la fiche de la puce avant de le prendre : celui du VEML7700, relu le 22/12, compte 0,0036 lx par pas au lieu de 0,0042, ne corrige pas les fortes lumières et ne règle pas sa sensibilité ; le nôtre le remplace. L'ancien dépôt UncleRus/esp-idf-lib est archivé.
+- **On prend les pilotes officiels de MikroE** (décision d'Olivier, 22/12), non modifiés, à un commit précis donné par la déclaration (`driver`). Le 22/12, leur dépôt compte 2036 pilotes, qui passent tous par une centaine de fonctions de mikroSDK ; notre passerelle en fournit l'I2C, le SPI, les broches et les attentes. Elle retient aussi les erreurs du bus, que beaucoup de ces pilotes ignorent.
+- **On relit quand même chaque pilote contre la fiche de la puce.** Celui de l'Ambient 6 part d'une ancienne résolution (14 % de moins que la note Vishay de 2025) et ne règle pas sa sensibilité : notre colle lit ses pas bruts et fait le calcul.
 - On écrit un pilote seulement s'il n'existe nulle part (l'écran SSD1351, déjà écrit dans OpenProfalux, qui déménage ici).
 - Chaque pilote déclare ses entités **avec lui**, une seule fois ; découverte HA, écran, journal et interface en sont tirés.
 
@@ -116,9 +117,9 @@ items:
 
 Décision d'Olivier, 21/12 : on n'embarque pas tous les pilotes dans le firmware, et on ne fait pas une image par combinaison carte + Click. Le pilote d'une Click est un **plugin**, chargé quand on la choisit (ou quand ClickID la reconnaît).
 
-- **Le format** : un module compilé à part, **exécuté depuis la flash**, à une adresse fixe, sans être recopié en mémoire vive. Il n'a aucune variable globale modifiable (l'édition de liens le refuse) et n'appelle le firmware que par une table de fonctions versionnée. Essayé le 22/12 dans l'émulateur de l'ESP32-S3 : code, constantes, calcul et rappels du firmware fonctionnent, y compris après une écriture en flash. Pas encore sur une vraie carte.
+- **Le format** : un module compilé à part, **exécuté depuis la flash**, à une adresse fixe, sans être recopié en mémoire vive. Ses variables vont dans 2 Ko réservés d'avance, à adresse fixe, en mémoire RTC lente : les pilotes officiels qui en ont passent donc tels quels. Il n'appelle le firmware que par une table de fonctions versionnée. Essayé le 22/12 dans l'émulateur de l'ESP32-S3 : code, constantes, calcul et rappels du firmware fonctionnent, y compris après une écriture en flash. Pas encore sur une vraie carte.
   Écarté : `elf_loader` d'Espressif, prévu d'abord. Sans PSRAM, il met le code en mémoire vive, qui manque déjà, et oblige à couper la protection mémoire (`ESP_SYSTEM_MEMPROT`).
-- **La distribution** : le **catalogue du hub** (registre ISNO, celui des firmwares, schéma `registry/entry.schema.json` d'isno-store, son propriétaire). Une entrée par plugin : la Click, la puce, la version, les firmwares et versions compatibles, l'empreinte.
+- **La distribution** : les releases de ce dépôt, avec un `catalog.json` (la Click, la version, le contrat, la puce, l'empreinte, la source). Le hub pourra l'afficher plus tard.
 - **La confiance** (décision d'Olivier, 22/12) : n'importe qui peut écrire un pilote. Ce qui l'autorise, c'est d'être dans ce dépôt, **par une PR relue et fusionnée**. Après la fusion, et seulement là, la CI de `main` le compile depuis les sources, le **signe** et le publie. Un binaire apporté par un contributeur n'est jamais publié, et une PR n'a pas accès à la clef.
 - **Le contrôle** : le firmware porte la clef publique et refuse un plugin non signé, modifié, ou prévu pour une autre puce. La signature veut dire « relu et fusionné ici », pas « écrit par ISNO ».
 - **La compatibilité** : chaque firmware expose une **interface de plugin versionnée** (les fonctions qu'un plugin peut appeler : bus, publication d'entités, journal) ; le catalogue ne propose que les plugins compatibles avec la version installée.

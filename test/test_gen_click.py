@@ -18,7 +18,7 @@ import gen_click as g  # noqa: E402
 import mini_schema  # noqa: E402
 
 FIX = HERE / "fixtures"
-VEML = ROOT / "clicks" / "veml7700-click.yaml"
+VEML = ROOT / "clicks" / "ambient6-click.yaml"
 load = lambda p: yaml.safe_load(p.read_text(encoding="utf-8"))
 SCHEMAS = {p.name: mini_schema.load(p) for p in g.SCHEMA.glob("*.schema.json")}
 REGISTRY = referencing.Registry().with_resources(
@@ -96,7 +96,7 @@ class Entities(Base):
         doc = edit(load(FIX / "entities.yaml"), ["provides", 6, "name"], "room.hours.p2")
         path = self.file("e.yaml", doc)
         for args in (["entities", str(path), str(FIX / "board.json")], ["c", str(path), str(FIX / "board.json"), str(Path(self.tmp.name) / "o.h")],
-                     ["screen", str(FIX / "screen.yaml"), str(path), str(FIX / "board.json"), "veml7700-click"]):
+                     ["screen", str(FIX / "screen.yaml"), str(path), str(FIX / "board.json"), "ambient6-click"]):
             r = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_click.py"), *args], capture_output=True, text=True)
             self.assertEqual(r.returncode, 1, args[0])
             self.assertIn("une fois rempli", r.stderr)
@@ -110,7 +110,7 @@ class Entities(Base):
 
 class Clicks(Base):
     def bad(self, path, value, *needles):
-        self.refused(lambda: g.load_click(self.file("veml7700-click.yaml", edit(load(VEML), path, value)), self.voc), *needles)
+        self.refused(lambda: g.load_click(self.file("ambient6-click.yaml", edit(load(VEML), path, value)), self.voc), *needles)
 
     def test_all_declared_clicks_are_valid(self):
         self.assertTrue(g.load_clicks(self.voc))
@@ -123,6 +123,8 @@ class Clicks(Base):
         self.bad(["chips", 0, "bus"], "spi", "« address »")
         self.bad(["chips", 1], {"compatible": "a,b", "bus": "spi"}, "au plus 1")
         self.bad(["chips", 0, "signature", "mask"], 0x00FF, "signature impossible")
+        self.bad(["display"], {"width": 96, "height": 96}, "l'un des deux")
+        self.bad(["driver", "commit"], "main", "ne respecte pas")   # une branche bouge : jamais
         self.bad(["period_s"], None, "« period_s »")
         self.bad(["mpn"], "3444", "ne respecte pas")
         self.bad(["power", "rail"], "12v", "n'est pas dans")
@@ -135,7 +137,7 @@ class Clicks(Base):
         self.assertEqual(g.ambiguous([a, edit(b, ["chips", 0, "address"], 0x11)]), [])
         old, g.CLICKS = g.CLICKS, Path(self.tmp.name)
         self.addCleanup(setattr, g, "CLICKS", old)
-        self.file("veml7700-click.yaml", a)
+        self.file("ambient6-click.yaml", a)
         self.file("b-click.yaml", b)
         self.refused(lambda: g.load_clicks(self.voc), "même signature")
 
@@ -246,7 +248,7 @@ class Command(Base):
 
     def test_screen_refuses_a_click_that_does_not_fit(self):
         board = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
-        r = self.run_cmd("screen", FIX / "screen.yaml", FIX / "entities.yaml", board, "veml7700-click")
+        r = self.run_cmd("screen", FIX / "screen.yaml", FIX / "entities.yaml", board, "ambient6-click")
         self.assertEqual(r.returncode, 1)
         self.assertIn("5 mA demandés", r.stderr)
 
@@ -261,7 +263,7 @@ class Command(Base):
     def test_screen_needs_its_click(self):
         args = ("screen", FIX / "screen.yaml", FIX / "entities.yaml", FIX / "board.json")
         self.assertEqual(self.run_cmd(*args).returncode, 1)
-        self.assertEqual(self.run_cmd(*args, "veml7700-click").returncode, 0)
+        self.assertEqual(self.run_cmd(*args, "ambient6-click").returncode, 0)
 
     def test_typescript(self):
         out = Path(self.tmp.name) / "v.ts"

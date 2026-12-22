@@ -1,0 +1,25 @@
+# OLED C Click de MikroElektronika : dalle couleur de 96 x 96, contrôleur SSD1351 de Solomon Systech, en SPI.
+#
+# Sources : le pilote officiel (macro OLEDC_MAP_MIKROBUS pour les broches, 6 MHz dans le manifeste Click ID), et
+# l'usage de cette carte par OpenProfalux depuis la 0.2.23.
+#
+# Elle ne répond jamais (le SPI du SSD1351 est en écriture seule) : pas de signature, elle se choisit à la main.
+# `max_ma` est un PLAFOND CHOISI, pas un relevé : une dalle entièrement blanche est le pire cas. À mesurer.
+id: oled-c-click
+name: OLED C Click
+mpn: MIKROE-1585
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/oledc/lib_oledc
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438   # 16/04/2026
+chips:
+  - compatible: solomon,ssd1351
+    bus: spi
+pins:
+  rst: { role: reset, initial: high }
+  pwm: { role: data_command, initial: low }
+  int: { role: enable, initial: low }
+  an: { role: read_write, initial: low }
+power: { rail: 3v3, max_ma: 200 }
+display: { width: 96, height: 96 }

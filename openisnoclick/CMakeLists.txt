@@ -17,9 +17,19 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         message(FATAL_ERROR "OpenIsnoClick a refusé une déclaration")
     endif()
     # CONFIGURE_DEPENDS : une Click ajoutée relance la configuration, comme une Click modifiée.
+    # La clef publique des pilotes. OIC_PUBLIC_KEY_PEM (les essais) remplace celle du dépôt.
+    idf_build_get_property(key OIC_PUBLIC_KEY_PEM)
+    if(NOT key)
+        set(key "${OIC_ROOT}/plugin/signing_key.pub.pem")
+    endif()
+    execute_process(COMMAND ${python} -B "${OIC_ROOT}/tools/sign_plugin.py" header "${key}" "${OIC_GEN_DIR}/oic_key.h" RESULT_VARIABLE r)
+    if(NOT r EQUAL 0)
+        message(FATAL_ERROR "OpenIsnoClick : clef publique illisible (${key})")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${key}")
     file(GLOB declared CONFIGURE_DEPENDS "${OIC_ROOT}/clicks/*.yaml" "${OIC_ROOT}/schema/*" "${OIC_ROOT}/tools/*.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${entities}" "${board}" ${declared})
 endif()
-idf_component_register(SRCS "src/oic_runtime.c" "src/drivers.c" "src/veml7700.c"
-                       INCLUDE_DIRS "include" "${OIC_GEN_DIR}"
-                       PRIV_REQUIRES esp_driver_i2c)
+idf_component_register(SRCS "src/oic_runtime.c" "src/oic_loader.c"
+                       INCLUDE_DIRS "include" "../plugin" "${OIC_GEN_DIR}"
+                       PRIV_REQUIRES esp_driver_i2c spi_flash hal esp_mm mbedtls)
