@@ -3,7 +3,9 @@
 # les calculs que l'essai appelle directement, sous un autre nom d'entrée.
 set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
 idf_component_register(SRCS main.c "${ROOT}/plugin/mikrosdk/mikrosdk.c" INCLUDE_DIRS . "${ROOT}/plugin/mikrosdk"
-                       PRIV_REQUIRES openisnoclick spi_flash)
+                       PRIV_REQUIRES openisnoclick spi_flash esp_driver_spi)
+# L'émulateur ne termine jamais un envoi SPI : __wrap_spi_device_transmit (main.c) le fait à sa place.
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=spi_device_transmit")
 set_source_files_properties("${ROOT}/plugin/mikrosdk/mikrosdk.c" PROPERTIES COMPILE_OPTIONS "-include;preinit.h")
 if(CMAKE_BUILD_EARLY_EXPANSION)
   return()

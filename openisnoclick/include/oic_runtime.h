@@ -8,6 +8,7 @@
 
 #include "esp_err.h"
 #include "oic_index.h"
+#include "oic_panel.h"
 #include "oic_types.h"
 
 typedef enum {
@@ -40,6 +41,8 @@ typedef struct {
     void (*on_value)(const oic_click_t *click, const oic_entity_t *entity, float value);
     /* L'état ou la Click a changé. Mêmes règles. */
     void (*on_change)(void);
+    /* Les écrans du firmware. NULL : une Click à écran n'est ni proposée ni prise. */
+    const oic_display_t *display;
 } oic_host_calls_t;
 
 /* Cherche et lit la Click `id` (ou OIC_AUTO), en arrêtant la précédente. Rend tout de suite : la suite se lit dans
@@ -47,6 +50,10 @@ typedef struct {
 esp_err_t oic_start(const char *id, const oic_host_calls_t *calls);
 /* Arrête la Click, l'endort et libère le connecteur. Attend la fin de la lecture ou du téléchargement en cours. */
 void oic_stop(void);
+/* Redessine sans attendre : quelque chose vient de changer. Sans écran, ne fait rien. */
+void oic_refresh(void);
+/* Ce que montre la dalle, à libérer : width x height points RGB565 gros-boutistes. NULL : pas d'écran, ou pas de mémoire. */
+uint8_t *oic_screen_copy(uint16_t *width, uint16_t *height);
 /* Le réseau est là : une recherche en attente reprend aussitôt. */
 void oic_network_ready(void);
 
@@ -57,9 +64,10 @@ oic_state_t oic_state(void);
 /* Une copie de la déclaration de la Click en marche, sans ses entités ; faux s'il n'y en a pas. */
 typedef struct {
     char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24];
+    bool display;   /* un écran : aucune mesure à annoncer */
     uint32_t run;   /* change à chaque mise en marche, donc avec la Click ou la version de son pilote ; jamais 0 */
 } oic_info_t;
 bool oic_info(oic_info_t *out);
 
-/* Les Click publiées qui marchent sur cette carte, lues dans l'index à l'instant. Faux : index illisible. */
+/* Les Click publiées qui marchent sur cette carte, écrans compris, lues dans l'index à l'instant. Faux : index illisible. */
 bool oic_each_offer(oic_get_t get, oic_on_offer_t on_offer, void *ctx);

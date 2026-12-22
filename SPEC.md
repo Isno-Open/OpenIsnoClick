@@ -1,6 +1,6 @@
 # OpenIsnoClick : spécification
 
-21/12/2026, mise à jour le 22/12. Les capteurs et les ordres sont codés, de la reconnaissance au téléchargement ; le moteur d'écran l'est aussi, mais il ne commande pas encore de dalle. Où ce texte et le code diffèrent, le code et le README disent vrai.
+21/12/2026, mise à jour le 22/12. Les capteurs et les ordres sont codés, de la reconnaissance au téléchargement ; l'écran aussi, mais aucun firmware ne s'en sert encore. Où ce texte et le code diffèrent, le code et le README disent vrai.
 
 ## 1. Le but
 

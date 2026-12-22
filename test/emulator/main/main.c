@@ -1,8 +1,10 @@
 /* Dans la flash, posés par run.sh : à SLOT_BASE, un pilote par ligne de clicks.inc (engendré), puis des pilotes à
  * refuser, tirés du premier. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "driver/spi_master.h"
 #include "esp_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -54,6 +56,7 @@ static void refuse(int slot, const char *id, uint32_t abi, esp_err_t want, const
 /* GitHub, joué par la flash : l'index à la fin, les pilotes à leurs emplacements. */
 #define INDEX_AT 0x7F0000u
 static uint32_t s_sizes[COUNT];
+static bool s_screen[COUNT];
 static int s_gets, s_short;   /* s_short : couper les pilotes d'autant d'octets */
 static bool give(uint32_t at, size_t len, oic_sink_t sink, void *ctx) {
     char part[700];   /* ni un secteur, ni un multiple de quatre */
@@ -80,7 +83,7 @@ static bool fake_get(const char *url, oic_sink_t sink, void *ctx) {
 }
 static void on_offer(const oic_offer_t *o, void *ctx) {
     ++*(int *)ctx;
-    for (int i = 0; i < COUNT; i++) if (strcmp(o->id, CLICKS[i].id) == 0) s_sizes[i] = o->size;
+    for (int i = 0; i < COUNT; i++) if (strcmp(o->id, CLICKS[i].id) == 0) { s_sizes[i] = o->size; s_screen[i] = o->display; }
 }
 static bool feed(const char *data, size_t len, void *ix) { return oic_index_feed(ix, data, len); }
 static void count(const oic_offer_t *o, void *ctx) { (void)o; ++*(int *)ctx; }
@@ -92,6 +95,50 @@ static bool download(int i, size_t announced) {
 }
 #define CHECK(c, what) do { if (c) printf("téléchargement : %s\n", what); else { printf("ÉCHEC, téléchargement : %s\n", what); s_fail = 1; } } while (0)
 static void on_value(const oic_click_t *c, const oic_entity_t *e, float v) { (void)c; (void)e; (void)v; }
+
+static uint32_t s_spi_bits;
+esp_err_t __wrap_spi_device_transmit(spi_device_handle_t h, spi_transaction_t *t) { (void)h; s_spi_bits += t->length; return ESP_OK; }
+
+/* Un écran, du téléchargement à la dalle : la première Click qui en a un. */
+static float s_opening = 100;
+static bool room(const char *entity, oic_value_t *out, void *ctx) {
+    (void)ctx;
+    out->number = strcmp(entity, "room.opening") == 0 ? s_opening : 0;
+    return true;
+}
+static const char *pick(uint8_t *brightness, void *ctx) { (void)ctx; *brightness = 100; return OIC_SCREENS[0].name; }
+static int lit(void) {
+    uint16_t w = 0, h = 0;
+    int n = 0;
+    uint8_t *image = oic_screen_copy(&w, &h);
+    for (int i = 0; image && i < 2 * w * h; i += 2) n += (image[i] | image[i + 1]) != 0;
+    free(image);
+    return n;
+}
+static void screens(void) {
+    static const oic_display_t DISPLAY = { .source = room, .pick = pick };
+    static const oic_host_calls_t CALLS = { .get = fake_get, .on_value = on_value, .display = &DISPLAY }, BLIND = { .get = fake_get, .on_value = on_value };
+    const char *id = NULL;
+    for (int i = 0; i < COUNT && !id; i++) if (s_screen[i]) id = CLICKS[i].id;
+    if (!id) return;
+    CHECK(oic_start(id, &BLIND) == ESP_OK, "un firmware sans écran à montrer");
+    vTaskDelay(pdMS_TO_TICKS(1500));
+    CHECK(oic_state() == OIC_STATE_MISSING && !lit(), "ne prend pas une Click à écran");
+    CHECK(oic_start(id, &CALLS) == ESP_OK, "un firmware qui en a");
+    vTaskDelay(pdMS_TO_TICKS(6000));
+    const int open = lit();
+    CHECK(oic_state() == OIC_STATE_RUNNING && open > 0, "télécharge le pilote et dessine");
+    CHECK(s_spi_bits >= 96 * 96 * 16, "l'image part vers la dalle");
+    s_spi_bits = 0;
+    vTaskDelay(pdMS_TO_TICKS(1500));
+    CHECK(s_spi_bits == 0, "rien ne part tant que rien ne change");
+    s_opening = 5;   /* « 100 % » devient « 5 % » */
+    oic_refresh();
+    vTaskDelay(pdMS_TO_TICKS(400));
+    CHECK(lit() > 0 && lit() != open && s_spi_bits > 0 && s_spi_bits < 96 * 96 * 16, "redessine dès que ça change");
+    oic_stop();
+    CHECK(!lit(), "arrêtée, elle ne montre plus rien");
+}
 
 static void downloads(void) {
     static const oic_host_t HOST = { .abi = OIC_PLUGIN_ABI };
@@ -126,6 +173,7 @@ static void downloads(void) {
     CHECK(oic_state() == OIC_STATE_MISSING && s_gets == 1, "avec le réseau, un seul index lu et rien d'inventé");
     oic_stop();
     CHECK(oic_state() == OIC_STATE_OFF, "arrêtée");
+    screens();
 }
 
 void app_main(void) {

@@ -37,7 +37,7 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${entities}" "${board}" ${screens} ${declared})
 endif()
 idf_component_register(SRCS "src/oic_runtime.c" "src/oic_index.c" "src/oic_store.c" "src/oic_loader.c" "src/oic_https.c" "src/oic_ha.c" "src/oic_service.c"
-                            "src/oic_view.c" "src/oic_font.c" "${OIC_GEN_DIR}/oic_screens.c"
+                            "src/oic_panel.c" "src/oic_view.c" "src/oic_font.c" "${OIC_GEN_DIR}/oic_screens.c"
                        INCLUDE_DIRS "include" "../plugin" "${OIC_GEN_DIR}"
                        REQUIRES spi_flash
                        PRIV_REQUIRES nvs_flash esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_timer esp_http_client app_update bootloader_support hal esp_mm mbedtls)

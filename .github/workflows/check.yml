@@ -16,6 +16,8 @@ jobs:
       - run: test/mutations.sh
       - name: Les écrans, dessinés par le moteur du firmware
         run: test/screen.sh
+      - name: La dalle, qui n'envoie que ce qui change
+        run: test/panel/run.sh
       - name: Les annonces Home Assistant
         run: test/ha/run.sh
       - name: Les pilotes sur le poste, avec le code de MikroE et une puce simulée
