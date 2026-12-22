@@ -121,6 +121,7 @@ class Clicks(Base):
         self.bad(["chips", 0, "address"], None, "« address »")
         self.bad(["chips", 0, "address"], 0x80, "hors borne")
         self.bad(["chips", 0, "bus"], "spi", "« address »")
+        self.bad(["chips", 1], {"compatible": "a,b", "bus": "spi"}, "au plus 1")
         self.bad(["period_s"], None, "« period_s »")
         self.bad(["mpn"], "3444", "ne respecte pas")
         self.bad(["power", "rail"], "12v", "n'est pas dans")
