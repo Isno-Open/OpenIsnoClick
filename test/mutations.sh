@@ -35,7 +35,7 @@ mutate "courant non vérifié" 'elif click["power"]["max_ma"] > budget' 'elif Fa
 mutate "bus non câblé accepté" 'elif link.get(chip["bus"]) is None' 'elif False'
 mutate "broche absente acceptée" 'for p in sorted(needed - set(pins))' 'for p in ()'
 mutate "clé YAML en double acceptée" '        if key in seen:' '        if False:'
-mutate "nom en double une fois rempli accepté" '    against_unique(entities, doc["firmware"])' '    pass'
+mutate "nom en double une fois rempli accepté" '    if twice:   # deux' '    if False:   # deux'
 mutate "écran : Click incompatible acceptée" '        if misfit:' '        if False:'
 mutate "« off » lu comme un booléen" 'if tag != BOOL_TAG]' 'if tag]'
 mutate "refus sans code de sortie" '            print("REFUSÉ " + m, file=sys.stderr)

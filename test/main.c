@@ -22,6 +22,9 @@ int main(void) {
     assert(strcmp(c->entities[0].label_fr, "Luminosité") == 0);
     assert(strcmp(OIC_DEVICE_CLASS[OIC_CLASS_ILLUMINANCE], "illuminance") == 0);
     assert(strcmp(c->entities[0].state_class, "measurement") == 0 && !c->entities[0].diagnostic);
+    const oic_entity_t *state = find("room.state");
+    assert(state->value_count == 2 && strcmp(state->values[0], "idle") == 0 && strcmp(state->values[1], "running") == 0);
+    assert(rssi->values == NULL && rssi->value_count == 0);
     const oic_entity_t *hours = find("room.hours.p2");
     assert(hours && strcmp(hours->state_class, "total_increasing") == 0 && strcmp(hours->unit, "h") == 0 && hours->diagnostic);
     assert(strcmp(hours->label_fr, "Heures p2") == 0 && find("room.seen")->kind == OIC_KIND_TIMESTAMP);

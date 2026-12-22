@@ -163,14 +163,10 @@ def expand(entities, board):
         out += [{**{k: v for k, v in e.items() if k not in ("instances", "ids")},
                  "name": PLACEHOLDER.sub(i, e["name"]),
                  "label": {lang: "%s %s" % (text, i) for lang, text in e["label"].items()}} for i in ids]
+    twice = duplicates([e["name"] for e in out])
+    if twice:   # deux modèles différents peuvent donner le même nom une fois remplis
+        raise Refused(["%s : nom en double une fois rempli" % n for n in twice])
     return out
-
-
-def against_unique(entities, path):
-    """Deux modèles différents ne doivent pas donner le même nom une fois remplis."""
-    twice = duplicates([e["name"] for e in entities])
-    if twice:
-        raise Refused(["%s : %s : nom en double une fois rempli" % (path, n) for n in twice])
 
 
 # --- Click ----------------------------------------------------------------------------------------------
@@ -298,15 +294,16 @@ def c_str(text):
 def c_entity(e, voc, prefix=""):
     cls = e.get("class")
     rule = voc["classes"][cls] if e["kind"] == KIND_NUMBER and cls else {}
-    return "    { %s, OIC_KIND_%s, OIC_CLASS_%s, %s, %s, %d, %d, %s, %s }," % (
+    values = e.get("values", [])
+    table = "(const char *const[]){ %s }" % ", ".join(map(c_str, values)) if values else "NULL"
+    return "    { %s, OIC_KIND_%s, OIC_CLASS_%s, %s, %s, %d, %d, %s, %d, %s, %s }," % (
         c_str(prefix + e["name"]), c_name(e["kind"]), c_name(cls) if cls else "NONE",
         c_str(rule.get("unit", e.get("unit", ""))), c_str(e.get("state_class", rule.get("state_class", ""))),
-        e.get("precision", 0), "category" in e, c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
+        e.get("precision", 0), "category" in e, table, len(values), c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
 
 
 def generate_c(doc, board, clicks, voc):
     entities = expand(doc["provides"], board)
-    against_unique(entities, doc["firmware"])
     classes = list(voc["classes"]) + voc["binary_classes"]
     fits = [c for c in clicks if not connector_errors(c, board)]
     link = board.get("mikrobus_link") or {}
@@ -327,6 +324,8 @@ def generate_c(doc, board, clicks, voc):
             "    oic_kind_t kind;", "    oic_class_t cls;", "    const char *unit;",
             "    const char *state_class;   /* Home Assistant ; \"\" = aucun */", "    uint8_t precision;",
             "    uint8_t diagnostic;        /* 1 : entité de diagnostic, à ranger à part */",
+            "    const char *const *values;  /* OIC_KIND_ENUM : la valeur courante est un rang dans cette liste */",
+            "    uint8_t value_count;",
             "    const char *label_fr, *label_en;", "} oic_entity_t;", "",
             "/* Ce que le firmware expose, sur cette carte. */",
             "static const oic_entity_t OIC_FIRMWARE_ENTITIES[] = {"]
@@ -387,7 +386,6 @@ def cmd_check(_args, voc):
 def cmd_entities(args, voc):
     doc = load_entities(args[0], voc)
     entities = expand(doc["provides"], read_board(args[1])) if len(args) > 1 else doc["provides"]
-    against_unique(entities, args[0])
     for e in entities:
         print("%-28s %-7s %s" % (e["name"], e["kind"], e.get("class", "")))
 

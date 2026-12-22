@@ -94,7 +94,8 @@ class Entities(Base):
     def test_filled_names_stay_unique(self):
         doc = edit(load(FIX / "entities.yaml"), ["provides", 6, "name"], "room.hours.p2")
         path = self.file("e.yaml", doc)
-        for args in (["entities", str(path), str(FIX / "board.json")], ["c", str(path), str(FIX / "board.json"), str(Path(self.tmp.name) / "o.h")]):
+        for args in (["entities", str(path), str(FIX / "board.json")], ["c", str(path), str(FIX / "board.json"), str(Path(self.tmp.name) / "o.h")],
+                     ["screen", str(FIX / "screen.yaml"), str(path), str(FIX / "board.json"), "veml7700-click"]):
             r = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_click.py"), *args], capture_output=True, text=True)
             self.assertEqual(r.returncode, 1, args[0])
             self.assertIn("une fois rempli", r.stderr)
