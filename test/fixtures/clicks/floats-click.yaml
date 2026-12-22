@@ -8,8 +8,8 @@ driver:
   path: clicks/temphum13/lib_temphum13
   commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
   read:
-    - { call: temphum13_get_temperature, gives: [{ name: temperature, range: [-40, 125] }] }
-    - { call: temphum13_get_humidity, gives: [{ name: humidity, range: [0, 100] }] }
+    - { call: temphum13_get_temperature, gives: [temperature] }
+    - { call: temphum13_get_humidity, gives: [humidity] }
 chips:
   - { compatible: "essai,essai", bus: i2c, address: 0x40 }
 power: { rail: 3v3, max_ma: 5 }

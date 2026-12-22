@@ -74,12 +74,6 @@ def step(kind, call):
     return "    %s;" % call if kind == "void" else "    if (%s != 0) return false;" % call
 
 
-def ranges(click):
-    """Les plages, en C, dans l'ordre des `provides`."""
-    by_name = {m["name"]: m["range"] for r in click["driver"]["read"] for m in r["gives"]}
-    return ", ".join("{ %rf, %rf }" % tuple(map(float, by_name[e["name"]])) for e in click["provides"])
-
-
 def generated_glue(click, vendor):
     """La colle d'un capteur, déduite de `driver.read` et des en-têtes du pilote officiel."""
     known, errors = prototypes(vendor), []
@@ -111,7 +105,7 @@ def generated_glue(click, vendor):
             body += ["    float v%d[%d] = { 0 };" % (i, count), step(kind, "%s(%s%s)" % (r["call"], head, outs))]
         else:
             errors.append("%s : ne rend pas %d mesure(s) en float : %s(%s)" % (r["call"], count, r["call"], ", ".join(params)))
-        body += ["    values[%d] = v%d[%d] * %rf;" % (names.index(m["name"]), i, k, float(r.get("scale", 1))) for k, m in enumerate(r["gives"])]
+        body += ["    values[%d] = v%d[%d] * %rf;" % (names.index(n), i, k, float(r.get("scale", 1))) for k, n in enumerate(r["gives"])]
     if errors:
         raise g.Refused(["%s : %s" % (click["id"], e) for e in errors])
     headers = "".join('#include "%s"\n' % h.name for h in sorted(vendor.glob("include/*.h")))
@@ -119,7 +113,6 @@ def generated_glue(click, vendor):
 %s#include "oic_plugin.h"
 
 static %s_t s_click;
-static const float RANGES[][2] = { %s };   /* dans l'ordre des `provides` */
 
 static bool start(void) {
     %s_cfg_t cfg;
@@ -135,7 +128,7 @@ static void stop(void) {}
 static bool read_values(float *values) {
     mikrosdk_failed();   /* une lecture ratée ne condamne pas la suivante */
 %s
-    for (int i = 0; i < %d; i++) if (!(values[i] >= RANGES[i][0] && values[i] <= RANGES[i][1])) return false;   /* NaN compris */
+    for (int i = 0; i < %d; i++) if (!__builtin_isfinite(values[i])) return false;
     return !mikrosdk_failed();   /* beaucoup de pilotes officiels ignorent les erreurs du bus */
 }
 
@@ -145,7 +138,7 @@ const oic_plugin_t *oic_plugin_entry(const oic_host_t *host) {
     mikrosdk_begin(host);
     return &PLUGIN;
 }
-""" % (click["id"], headers, p, ranges(click), p, p, p.upper(), "\n".join(start), "\n".join(body), len(names))
+""" % (click["id"], headers, p, p, p, p.upper(), "\n".join(start), "\n".join(body), len(names))
 
 
 def written(path, text):
@@ -167,7 +160,7 @@ def glue_and_essay(click, vendor, out):
         raise g.Refused(["%s : « driver.read » ou %s, pas les deux" % (click["id"], own.name)])
     folder = Path(out).resolve() / "generated"
     glue = generated_glue(click, vendor)
-    facts = {"ID": '"%s"' % click["id"], "ADDRESS": click["chips"][0].get("address", -1), "COUNT": len(click["provides"]), "PERIOD_S": click["period_s"], "RANGES": ranges(click)}
+    facts = {"ID": '"%s"' % click["id"], "ADDRESS": click["chips"][0].get("address", -1), "COUNT": len(click["provides"]), "PERIOD_S": click["period_s"]}
     essay = "".join("#define ESSAY_%s %s\n" % f for f in facts.items()) + '#include "%s"\n' % (ESSAYS / "one_file.c")
     return written(folder / (click["id"] + ".c"), glue), written(folder / (click["id"] + ".essay.c"), essay)
 

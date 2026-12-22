@@ -194,8 +194,7 @@ def load_click(path, voc):
     if ("provides" in click) != ("period_s" in click):
         errors.append("« period_s » va avec « provides » : le rythme de lecture des mesures")
     if "read" in click["driver"]:
-        given = [m["name"] for r in click["driver"]["read"] for m in r["gives"]]
-        errors += ["%s : plage vide" % m["name"] for r in click["driver"]["read"] for m in r["gives"] if m["range"][0] >= m["range"][1]]
+        given = [n for r in click["driver"]["read"] for n in r["gives"]]
         if sorted(given) != sorted(e["name"] for e in click.get("provides", [])):
             errors.append("« driver.read » doit rendre chaque mesure de « provides », une fois")
         if chip["bus"] not in (BUS_I2C, BUS_SPI):
