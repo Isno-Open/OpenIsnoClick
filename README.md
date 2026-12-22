@@ -82,18 +82,24 @@ Il ne demande que PyYAML, déjà présent dans l'environnement d'ESP-IDF. Essais
 
 ## Dans un firmware
 
-Le dossier `openisnoclick/` est un composant ESP-IDF. Le firmware lui dit où sont ses entités et sa carte, choisit une Click, et reçoit ses mesures :
+Le dossier `openisnoclick/` est un composant ESP-IDF, pour l'ESP32-S3. Le firmware lui dit où sont ses entités et sa carte (`OIC_ENTITIES`, `OIC_BOARD`), et reçoit les mesures de la Click branchée :
 
 ```c
 #include "oic_runtime.h"
 
-static void on_value(const oic_entity_t *e, float value, void *ctx) { /* Home Assistant, écran... ; NAN : plus de mesure */ }
+static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) { /* Home Assistant, écran... ; NAN : plus de mesure */ }
 
-oic_start(OIC_AUTO, on_value, NULL);            // reconnaît la Click branchée
-oic_start("ambient6-click", on_value, NULL);    // ou celle-ci, choisie
+static const oic_host_calls_t CALLS = { .get = oic_https_get, .on_value = on_value };
+oic_start(OIC_AUTO, &CALLS);           // reconnaît la Click branchée
+oic_start("ambient6-click", &CALLS);   // ou celle-ci, choisie
+oic_network_ready();                   // quand le boîtier a une adresse
 ```
 
-Exemple complet : [test/idf-app](test/idf-app). Une Click est reconnue par la **signature** de sa puce (un registre d'identité, jamais l'adresse seule), en lecture seule. Deux Click de même signature sont refusées à la construction. Un écran comme l'OLED C, qui ne répond pas, ne se reconnaît pas : il se choisit.
+Exemple complet : [test/idf-app](test/idf-app). **Le firmware ne connaît aucune Click** : il lit l'index publié, reconnaît la carte, télécharge son pilote, et le pilote apporte son nom, ses entités et son rythme. Une Click nouvelle ne demande donc pas de nouveau firmware.
+
+- **Reconnaître** : par la **signature** de la puce (un registre d'identité, jamais l'adresse seule), en lecture seule. Deux Click de même signature sont refusées par la CI. Une Click sans signature se choisit dans la liste.
+- **Ranger** : le pilote occupe les 64 derniers Ko de la partition du firmware qui tourne. Déjà là, il démarre sans réseau.
+- **Mettre à jour** : l'index se relit une fois par jour, et un pilote plus récent est pris aussitôt.
 
 ## Les pilotes se téléchargent
 
@@ -103,7 +109,7 @@ Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses var
 
 La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md). Une application le fera sans écrire de YAML : [app/README.md](app/README.md).
 
-**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Restent le téléchargement par le firmware et le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
+**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Le téléchargement, l'écriture en flash et le chargement passent aussi dans l'émulateur. Reste le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 

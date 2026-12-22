@@ -16,7 +16,6 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     if(NOT r EQUAL 0)
         message(FATAL_ERROR "OpenIsnoClick a refusé une déclaration")
     endif()
-    # CONFIGURE_DEPENDS : une Click ajoutée relance la configuration, comme une Click modifiée.
     # La clef publique des pilotes. OIC_PUBLIC_KEY_PEM (les essais) remplace celle du dépôt.
     idf_build_get_property(key OIC_PUBLIC_KEY_PEM)
     if(NOT key)
@@ -27,9 +26,10 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         message(FATAL_ERROR "OpenIsnoClick : clef publique illisible (${key})")
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${key}")
-    file(GLOB declared CONFIGURE_DEPENDS "${OIC_ROOT}/clicks/*.yaml" "${OIC_ROOT}/schema/*" "${OIC_ROOT}/tools/*.py")
+    file(GLOB declared CONFIGURE_DEPENDS "${OIC_ROOT}/schema/*" "${OIC_ROOT}/tools/*.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${entities}" "${board}" ${declared})
 endif()
-idf_component_register(SRCS "src/oic_runtime.c" "src/oic_loader.c"
+idf_component_register(SRCS "src/oic_runtime.c" "src/oic_index.c" "src/oic_store.c" "src/oic_loader.c" "src/oic_https.c"
                        INCLUDE_DIRS "include" "../plugin" "${OIC_GEN_DIR}"
-                       PRIV_REQUIRES esp_driver_i2c spi_flash hal esp_mm mbedtls)
+                       REQUIRES spi_flash
+                       PRIV_REQUIRES esp_driver_i2c esp_driver_spi esp_driver_gpio esp_timer esp_http_client app_update bootloader_support hal esp_mm mbedtls)

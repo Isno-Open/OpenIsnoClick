@@ -20,6 +20,7 @@ import sign_plugin  # noqa: E402
 FORMAT = 1
 NOTHING_NEW = 3
 SIGNED_FIELDS = ("file", "size", "sha256")   # ajoutés à la signature, qui change à chaque fois
+INDEX_HEAD = "OIC-INDEX 1"   # oic_index.c
 PUBLIC_KEY = g.ROOT / "plugin" / "signing_key.pub.pem"
 
 
@@ -42,6 +43,7 @@ def collect(folder):
         entries.append({"id": click["id"], "name": click["name"], "mpn": click["mpn"], "version": driver["version"],
                         "abi": head["abi"], "chip": head["chip"], "image_sha256": digest(image),
                         "source": {k: driver[k] for k in ("repo", "path", "commit")},
+                        "provides": click.get("provides", []),
                         **({"tested_on": click["tested_on"]} if "tested_on" in click else {})})
     return entries
 
@@ -81,6 +83,9 @@ def make(key, folder, out, published):
         e.update(file=name, size=len(signed), sha256=digest(signed))
     text = json.dumps({"format": FORMAT, "drivers": entries}, ensure_ascii=False, indent=2) + "\n"
     (Path(out) / "catalog.json").write_text(text, encoding="utf-8")
+    declared = {c["id"]: c for c in g.load_clicks(g.vocabulary())}
+    lines = [INDEX_HEAD] + [g.index_line(declared[e["id"]], e["abi"], e["size"]) for e in entries]
+    (Path(out) / ("index-%d.txt" % entries[0]["abi"])).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return 0
 
 

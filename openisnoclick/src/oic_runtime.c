@@ -2,81 +2,117 @@
 #include "oic_runtime.h"
 
 #include <math.h>
-#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#include "oic_loader.h"
+#include "oic.h"   /* engendré : OIC_PIN_GPIOS, OIC_BOARD_PINS, OIC_MAX_MA_* */
+#include "oic_plugin.h"
 
-const oic_click_t *oic_click_find(const char *id) {
-#if OIC_CLICK_COUNT > 0
-    for (size_t i = 0; id && i < OIC_CLICK_COUNT; i++)
-        if (strcmp(OIC_CLICKS[i].id, id) == 0) return &OIC_CLICKS[i];
-#else
-    (void)id;
-#endif
-    return NULL;
+#define RELEASES "https://github.com/Isno-Open/OpenIsnoClick/releases/latest/download/"
+/* Un index par contrat : une Click publiée pour un firmware plus récent n'y est pas. */
+#define INDEX_URL RELEASES "index-2.txt"
+_Static_assert(OIC_PLUGIN_ABI == 2, "INDEX_URL suit le contrat");
+
+typedef struct { oic_on_offer_t on_offer; void *ctx; } filter_t;
+static void keep_fitting(const oic_offer_t *o, void *ctx) {
+    const filter_t *f = ctx;
+    if (o->abi == OIC_PLUGIN_ABI && oic_offer_fits(o, OIC_BOARD_PINS, OIC_MAX_MA_3V3, OIC_MAX_MA_5V)) f->on_offer(o, f->ctx);
+}
+static bool feed(const char *data, size_t len, void *ix) { return oic_index_feed(ix, data, len); }
+
+bool oic_each_offer(oic_get_t get, oic_on_offer_t on_offer, void *ctx) {
+    filter_t f = { on_offer, ctx };
+    oic_index_t *ix = malloc(sizeof *ix);
+    if (!ix) return false;
+    oic_index_begin(ix, keep_fitting, &f);
+    bool ok = get(INDEX_URL, feed, ix) && oic_index_end(ix);
+    free(ix);
+    return ok;
 }
 
-bool oic_click_detectable(const oic_click_t *click) { return click && click->id_mask && click->i2c_address; }
+#include "sdkconfig.h"
+#if !CONFIG_IDF_TARGET_ESP32S3 || OIC_BOARD_PINS == 0   /* les pilotes sont compilés pour l'ESP32-S3 (oic_loader.c) */
 
-#ifndef OIC_I2C_SDA   /* carte sans bus I2C jusqu'au mikroBUS : aucune Click à lire */
-
-esp_err_t oic_start(const char *id, oic_on_value_t on_value, void *ctx) {
-    (void)id; (void)on_value; (void)ctx;
-    return ESP_ERR_NOT_FOUND;
-}
+esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) { (void)id; (void)calls; return ESP_ERR_NOT_SUPPORTED; }
 void oic_stop(void) {}
-void oic_set_driver_slot(uint32_t flash_addr) { (void)flash_addr; }
-void oic_driver_ready(void) {}
+void oic_network_ready(void) {}
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
-const oic_click_t *oic_current(void) { return NULL; }
+bool oic_info(oic_info_t *out) { (void)out; return false; }
 
 #else
 
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/spi_master.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "oic_loader.h"
+#include "oic_store.h"
 
 static const char *TAG = "click";
 
-#define I2C_HZ          100000
-#define I2C_TIMEOUT_MS  50
-#define TASK_STACK      6144   /* la vérification de la signature (PSA) */
-#define TASK_PRIORITY   3
-/* Mesures qu'une Click rend au plus en une lecture. */
-#define VALUES_MAX      8
+#define I2C_HZ           100000
+#define I2C_TIMEOUT_MS   50
+#define SPI_CHUNK        4092
+#define TASK_STACK       8192   /* la signature (PSA) et le HTTPS de l'hôte */
+#define TASK_PRIORITY    3
+/* Mesures qu'une Click rend au plus en une lecture : le schéma en refuse davantage. */
+#define VALUES_MAX       8
 /* Une lecture ratée peut être un parasite ; trois de suite, la Click est partie. */
-#define READ_FAILS_MAX  3
+#define READ_FAILS_MAX   3
 /* Une Click absente se cherche plus souvent qu'elle ne se lit : on vient sans doute de l'enfoncer. */
 #define SEARCH_PERIOD_MS 5000
-/* En détection, il n'y a souvent rien à trouver : on n'occupe pas le bus pour autant. */
-#define DETECT_PERIOD_MS 30000
+#define RETRY_US         (60 * 1000000ll)              /* index ou pilote pas venu : une minute avant de redemander */
+#define INDEX_LIFE_US    (24 * 3600 * 1000000ll)       /* l'index se relit chaque jour : Click et versions nouvelles */
+
+/* Ce qu'on garde de l'index : de quoi reconnaître une Click et prendre son pilote. */
+typedef struct { char *id; uint32_t size; uint16_t mask, value; uint8_t address, reg; bool newer; } known_t;
 
 static struct {
-    bool detect;                /* OIC_AUTO : click se découvre */
-    const oic_click_t *volatile click;
-    const oic_plugin_t *plugin;
-    oic_on_value_t on_value;
-    void *ctx;
-    i2c_master_bus_handle_t bus;
+    char wanted[OIC_ID_MAX];
+    oic_host_calls_t calls;
+    const oic_plugin_t *plugin;        /* le pilote chargé, qu'il serve ou non */
+    const oic_click_t *click;          /* sa déclaration, en flash */
+    known_t *known;
+    size_t known_count;
+    int64_t index_at, retry_at;        /* 0 : jamais lu ; pas d'attente */
+    i2c_master_bus_handle_t i2c;
     i2c_master_dev_handle_t dev;
+    uint8_t dev_address;
+    spi_host_device_t spi_host;
+    bool spi_bus;
+    spi_device_handle_t spi;
+    uint32_t pins_used;
     TaskHandle_t task;
-    SemaphoreHandle_t done, wake;   /* wake : un arrêt demandé, ou un pilote arrivé */
-    volatile bool stopping;
+    SemaphoreHandle_t done, wake;      /* wake : un arrêt demandé, ou le réseau arrivé */
+    volatile bool stopping, online;
     volatile oic_state_t state;
 } s;
+/* La Click en marche, pour les autres tâches : la déclaration d'origine disparaît avec son pilote. */
+static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+static oic_info_t s_info;
+static bool s_info_ok;
 
-static uint32_t s_slot;
-static bool s_has_slot;
-void oic_set_driver_slot(uint32_t flash_addr) { s_slot = flash_addr; s_has_slot = true; }
-void oic_driver_ready(void) { if (s.wake) xSemaphoreGive(s.wake); }
+static const int GPIOS[OIC_PIN_COUNT] = OIC_PIN_GPIOS;
 
-/* Ce que le pilote reçoit. Il ne parle qu'à la puce de sa Click : une autre adresse est refusée. */
+/* --- Ce que le pilote reçoit ------------------------------------------------------------------------- */
+
+static bool attach(uint8_t address) {
+    if (!s.i2c) return false;
+    if (s.dev && s.dev_address == address) return true;
+    if (s.dev) { i2c_master_bus_rm_device(s.dev); s.dev = NULL; }
+    i2c_device_config_t dev = { .dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = address, .scl_speed_hz = I2C_HZ };
+    s.dev_address = address;
+    return i2c_master_bus_add_device(s.i2c, &dev, &s.dev) == ESP_OK;
+}
+/* Le pilote ne parle qu'à la puce de sa Click : une autre adresse est refusée. */
 static bool h_i2c(uint8_t address, const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_len) {
-    if (!s.dev || !s.click || address != s.click->i2c_address) return false;
+    if (!s.click || address != s.click->i2c_address || !attach(address)) return false;
     if (tx_len && rx_len) return i2c_master_transmit_receive(s.dev, tx, tx_len, rx, rx_len, I2C_TIMEOUT_MS) == ESP_OK;
     if (rx_len) return i2c_master_receive(s.dev, rx, rx_len, I2C_TIMEOUT_MS) == ESP_OK;
     return i2c_master_transmit(s.dev, tx, tx_len, I2C_TIMEOUT_MS) == ESP_OK;
@@ -86,85 +122,209 @@ static void h_delay_us(uint32_t us) {
     if (us < tick_us) esp_rom_delay_us(us);
     else vTaskDelay(us / tick_us + 2);   /* +1 : l'arrondi ; +1 : le tick déjà entamé */
 }
-/* Les capteurs n'ont que l'I2C. Le SPI et les broches viendront avec l'écran ; d'ici là, refusés sans planter. */
-static bool h_spi_setup(uint32_t hz, uint8_t mode) { (void)hz; (void)mode; return false; }
-static bool h_spi(const uint8_t *tx, uint8_t *rx, size_t len) { (void)tx; (void)rx; (void)len; return false; }
-static void h_pin_output(oic_pin_t pin, bool level) { (void)pin; (void)level; }
-static void h_pin_input(oic_pin_t pin) { (void)pin; }
-static bool h_pin_read(oic_pin_t pin) { (void)pin; return false; }
+static bool h_spi_setup(uint32_t hz, uint8_t mode) {
+    static const spi_host_device_t HOSTS[] = { SPI3_HOST, SPI2_HOST };   /* le premier que le firmware n'emploie pas */
+    if (GPIOS[OIC_PIN_SCK] < 0) return false;
+    for (size_t i = 0; !s.spi_bus && i < sizeof HOSTS / sizeof HOSTS[0]; i++) {
+        const spi_bus_config_t bus = { .sclk_io_num = GPIOS[OIC_PIN_SCK], .miso_io_num = GPIOS[OIC_PIN_MISO], .mosi_io_num = GPIOS[OIC_PIN_MOSI],
+                                       .quadwp_io_num = -1, .quadhd_io_num = -1, .max_transfer_sz = SPI_CHUNK };
+        s.spi_host = HOSTS[i];
+        s.spi_bus = spi_bus_initialize(s.spi_host, &bus, SPI_DMA_CH_AUTO) == ESP_OK;
+    }
+    if (!s.spi_bus) return false;
+    if (s.spi) { spi_bus_remove_device(s.spi); s.spi = NULL; }
+    const spi_device_interface_config_t dev = { .clock_speed_hz = (int)hz, .mode = mode, .spics_io_num = -1, .queue_size = 1 };
+    return spi_bus_add_device(s.spi_host, &dev, &s.spi) == ESP_OK;
+}
+static bool h_spi(const uint8_t *tx, uint8_t *rx, size_t len) {
+    for (size_t at = 0; s.spi && at < len; at += SPI_CHUNK) {
+        const size_t part = len - at < SPI_CHUNK ? len - at : SPI_CHUNK;
+        spi_transaction_t t = { .length = part * 8, .tx_buffer = tx ? tx + at : NULL, .rx_buffer = rx ? rx + at : NULL };
+        if (spi_device_transmit(s.spi, &t) != ESP_OK) return false;
+    }
+    return s.spi != NULL;
+}
+static bool pin(oic_pin_t p, gpio_mode_t mode) {
+    if ((unsigned)p >= OIC_PIN_COUNT || GPIOS[p] < 0) return false;
+    const gpio_config_t c = { .pin_bit_mask = 1ull << GPIOS[p], .mode = mode };
+    s.pins_used |= 1u << p;
+    return gpio_config(&c) == ESP_OK;
+}
+static void h_pin_output(oic_pin_t p, bool level) {
+    if ((unsigned)p >= OIC_PIN_COUNT || GPIOS[p] < 0) return;
+    gpio_set_level(GPIOS[p], level);   /* avant de la mettre en sortie : pas d'impulsion */
+    if (!(s.pins_used & 1u << p)) pin(p, GPIO_MODE_INPUT_OUTPUT);
+}
+static void h_pin_input(oic_pin_t p) { pin(p, GPIO_MODE_INPUT); s.pins_used &= ~(1u << p); }
+static bool h_pin_read(oic_pin_t p) { return (unsigned)p < OIC_PIN_COUNT && GPIOS[p] >= 0 && gpio_get_level(GPIOS[p]); }
 static const oic_host_t HOST = { OIC_PLUGIN_ABI, h_i2c, h_spi_setup, h_spi, h_pin_output, h_pin_input, h_pin_read, h_delay_us };
 
-/* Adresse la puce de cette Click. */
-static bool attach(const oic_click_t *click) {
-    if (s.dev) { i2c_master_bus_rm_device(s.dev); s.dev = NULL; }
-    i2c_device_config_t dev = { .dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = click->i2c_address, .scl_speed_hz = I2C_HZ };
-    return i2c_master_bus_add_device(s.bus, &dev, &s.dev) == ESP_OK;
-}
-/* Quelqu'un répond-il à cette adresse ? Sans registre lu ni erreur au journal quand il n'y a personne. */
-static bool answers(const oic_click_t *click) { return i2c_master_probe(s.bus, click->i2c_address, I2C_TIMEOUT_MS) == ESP_OK; }
+/* --- Reconnaître ------------------------------------------------------------------------------------- */
 
-/* OIC_AUTO : la Click dont la signature correspond. Rien n'est écrit, et son pilote n'est pas nécessaire. */
-static void detect(void) {
-    for (size_t i = 0; i < OIC_CLICK_COUNT; i++) {
-        const oic_click_t *c = &OIC_CLICKS[i];
-        uint8_t b[2];
-        if (c->entity_count > VALUES_MAX || !oic_click_detectable(c) || !answers(c) || !attach(c)) continue;
-        if (i2c_master_transmit_receive(s.dev, &c->id_register, 1, b, sizeof b, I2C_TIMEOUT_MS) != ESP_OK) continue;
-        if (((b[0] | b[1] << 8) & c->id_mask) != c->id_value) continue;
-        ESP_LOGI(TAG, "%s reconnue", c->name);
-        s.click = c;
-        return;
+static bool automatic(void) { return strcmp(s.wanted, OIC_AUTO) == 0; }
+
+static bool answers(uint8_t address) { return s.i2c && i2c_master_probe(s.i2c, address, I2C_TIMEOUT_MS) == ESP_OK; }
+/* La puce qui répond à cette adresse a-t-elle cette signature ? Rien n'est écrit, et une adresse muette ne coûte
+ * qu'un essai, sans erreur au journal. */
+static bool signature(uint8_t address, uint8_t reg, uint16_t mask, uint16_t value) {
+    uint8_t b[2];
+    return answers(address) && attach(address)
+        && i2c_master_transmit_receive(s.dev, &reg, 1, b, sizeof b, I2C_TIMEOUT_MS) == ESP_OK && ((b[0] | b[1] << 8) & mask) == value;
+}
+/* La Click du pilote chargé est-elle celle qu'on veut, et là ? */
+static bool present(void) {
+    const oic_click_t *c = s.click;
+    if (!c || c->width || (automatic() ? !c->id_mask : strcmp(c->id, s.wanted) != 0)) return false;
+    if (c->id_mask) return signature(c->i2c_address, c->id_register, c->id_mask, c->id_value);
+    return !c->i2c_address || answers(c->i2c_address);
+}
+
+/* --- L'index et le pilote ------------------------------------------------------------------------------ */
+
+static void forget_index(void) {
+    for (size_t i = 0; i < s.known_count; i++) free(s.known[i].id);
+    free(s.known);
+    s.known = NULL;
+    s.known_count = 0;
+}
+static void keep(const oic_offer_t *o, void *ctx) {
+    (void)ctx;
+    if (o->display || !(automatic() ? o->id_mask && o->i2c_address : strcmp(o->id, s.wanted) == 0)) return;
+    known_t *grown = realloc(s.known, (s.known_count + 1) * sizeof *grown);
+    if (!grown) return;
+    s.known = grown;
+    known_t *k = &s.known[s.known_count];
+    uint32_t slot;
+    oic_image_t im = { 0 };
+    const bool here = s.click && strcmp(s.click->id, o->id) == 0 && oic_store_slot(&slot)
+                      && esp_flash_read(oic_store_flash(), &im, slot, sizeof im) == ESP_OK;
+    *k = (known_t){ .id = strdup(o->id), .size = o->size, .mask = o->id_mask, .value = o->id_value, .address = o->i2c_address,
+                    .reg = o->id_register, .newer = here && strncmp(im.version, o->version, sizeof im.version) != 0 };
+    if (k->id) s.known_count++;
+}
+/* L'index du jour est-il là ? Le lit s'il le faut et si le réseau le permet. */
+static bool index_ready(void) {
+    const int64_t now = esp_timer_get_time();
+    if (s.index_at && now - s.index_at < INDEX_LIFE_US) return true;
+    if (!s.online || now < s.retry_at) return s.index_at != 0;   /* celui d'hier vaut mieux que rien */
+    forget_index();
+    s.index_at = 0;
+    if (oic_each_offer(s.calls.get, keep, NULL)) {
+        s.index_at = esp_timer_get_time();
+        ESP_LOGI(TAG, "index lu : %u Click à chercher", (unsigned)s.known_count);
+    } else {
+        s.retry_at = esp_timer_get_time() + RETRY_US;
+        ESP_LOGW(TAG, "index des pilotes illisible, nouvel essai dans une minute");
     }
+    return s.index_at != 0;
 }
 
-/* Le pilote de la Click trouvée. Faux : à télécharger, ou refusé (oic_loader.h dit pourquoi au journal). */
-static bool load(void) {
-    if (s.plugin) return true;
-    if (!s_has_slot || oic_loader_open(s_slot, s.click->id, &HOST, &s.plugin) != ESP_OK) return false;
-    if (s.plugin->kind == OIC_KIND_SENSOR && s.plugin->start && s.plugin->read && s.plugin->stop) return true;
+static void set_state(oic_state_t state) {
+    if (s.state == state) return;
+    s.state = state;
+    if (s.calls.on_change) s.calls.on_change();
+}
+static void load(void) {
+    uint32_t slot;
     s.plugin = NULL;
+    s.click = NULL;
+    if (!oic_store_slot(&slot) || oic_loader_open(slot, NULL, &HOST, &s.plugin, &s.click) != ESP_OK) return;
+    const oic_plugin_t *p = s.plugin;
+    if (p->kind == OIC_KIND_SENSOR && p->start && p->read && p->stop && s.click->entity_count <= VALUES_MAX) return;
+    s.plugin = NULL;
+    s.click = NULL;
+}
+/* Les mesures de la Click en marche ne valent plus rien : le dire tant que sa déclaration est lisible. */
+static void withdraw(void) {
+    if (!s_info_ok) return;
+    for (size_t i = 0; i < s.click->entity_count; i++) s.calls.on_value(s.click, &s.click->entities[i], NAN);
+    portENTER_CRITICAL(&s_mux);
+    s_info_ok = false;
+    portEXIT_CRITICAL(&s_mux);
+}
+static bool store(const char *data, size_t len, void *ctx) { (void)ctx; return !s.stopping && oic_store_write(data, len); }
+static bool fetch(known_t *k) {
+    char url[sizeof RELEASES + OIC_ID_MAX + 8];
+    snprintf(url, sizeof url, RELEASES "%s.oicp", k->id);
+    withdraw();
+    set_state(OIC_STATE_FETCHING);
+    ESP_LOGI(TAG, "téléchargement du pilote %s", k->id);
+    s.plugin = NULL;   /* sa place va être effacée */
+    s.click = NULL;
+    const bool ok = oic_store_begin(k->size) && s.calls.get(url, store, NULL) && oic_store_end();
+    if (ok) load();
+    if (s.click && strcmp(s.click->id, k->id) == 0) { k->newer = false; return true; }
+    ESP_LOGW(TAG, "pilote %s : pas venu entier, ou refusé", k->id);
+    s.index_at = 0;   /* une publication a pu passer entre l'index et le pilote : relire l'index d'abord */
+    s.retry_at = esp_timer_get_time() + RETRY_US;
     return false;
 }
 
-static void lost(void) {
-    if (s.state == OIC_STATE_RUNNING) {
-        ESP_LOGW(TAG, "%s ne répond plus", s.click->name);
-        for (size_t i = 0; i < s.click->entity_count; i++) s.on_value(&s.click->entities[i], NAN, s.ctx);
-    }
-    s.state = OIC_STATE_MISSING;
-    s.plugin = NULL;
-    if (s.detect) s.click = NULL;   /* la suivante sera peut-être une autre */
-}
+/* --- La vie de la Click ---------------------------------------------------------------------------------- */
 
+static void run(void) {
+    if (!s.plugin->start()) { set_state(OIC_STATE_MISSING); return; }
+    ESP_LOGI(TAG, "%s en marche, lue toutes les %u s", s.click->name, s.click->period_s);
+    portENTER_CRITICAL(&s_mux);
+    strlcpy(s_info.id, s.click->id, sizeof s_info.id);
+    strlcpy(s_info.name, s.click->name, sizeof s_info.name);
+    strlcpy(s_info.mpn, s.click->mpn, sizeof s_info.mpn);
+    s_info_ok = true;
+    portEXIT_CRITICAL(&s_mux);
+    set_state(OIC_STATE_RUNNING);
+}
+static void lost(void) {
+    ESP_LOGW(TAG, "%s ne répond plus", s.click->name);
+    withdraw();
+    set_state(OIC_STATE_MISSING);
+}
 static void search(void) {
-    if (s.detect && !s.click) detect();
-    if (!s.click || !answers(s.click)) {
-        s.state = OIC_STATE_MISSING;
-        if (s.detect) { s.click = NULL; s.plugin = NULL; }
+    uint32_t slot;
+    if (present()) { run(); return; }          /* son pilote est déjà là : sans réseau */
+    if (!oic_store_slot(&slot)) { set_state(OIC_STATE_NO_ROOM); return; }
+    if (!index_ready()) { set_state(OIC_STATE_WAITING); return; }
+    for (size_t i = 0; i < s.known_count; i++) {
+        known_t *k = &s.known[i];
+        if (s.click && strcmp(s.click->id, k->id) == 0 && !k->newer) continue;   /* chargé, et absent : vu plus haut */
+        if (k->mask ? !signature(k->address, k->reg, k->mask, k->value)
+                    : k->address && !answers(k->address)) continue;
+        if (!s.online || esp_timer_get_time() < s.retry_at) { set_state(OIC_STATE_WAITING); return; }
+        if (fetch(k) && present()) run();
+        else set_state(OIC_STATE_WAITING);
         return;
     }
-    if (!load()) { s.state = OIC_STATE_NO_DRIVER; return; }
-    if (!s.plugin->start()) { s.state = OIC_STATE_MISSING; return; }
-    ESP_LOGI(TAG, "%s en marche, lue toutes les %u s", s.click->name, s.click->period_s);
-    s.state = OIC_STATE_RUNNING;
+    set_state(OIC_STATE_MISSING);
+}
+/* Une version plus récente du pilote en marche ? Prise aussitôt ; ratée, la recherche la reprend. */
+static void update(void) {
+    if (!index_ready() || !s.online || esp_timer_get_time() < s.retry_at) return;
+    for (size_t i = 0; i < s.known_count; i++) {
+        known_t *k = &s.known[i];
+        if (!k->newer || strcmp(k->id, s.click->id) != 0) continue;
+        s.plugin->stop();
+        if (fetch(k) && present()) run();
+        else set_state(OIC_STATE_WAITING);
+        return;
+    }
 }
 
 static void task(void *arg) {
     (void)arg;
     float values[VALUES_MAX];
     int fails = 0;
+    load();
     while (!s.stopping) {
         if (s.state != OIC_STATE_RUNNING) { search(); fails = 0; }
+        else update();
         if (s.state == OIC_STATE_RUNNING) {
             if (s.plugin->read(values)) {
                 fails = 0;
-                for (size_t i = 0; i < s.click->entity_count; i++) s.on_value(&s.click->entities[i], values[i], s.ctx);
+                for (size_t i = 0; i < s.click->entity_count; i++) s.calls.on_value(s.click, &s.click->entities[i], values[i]);
             } else if (++fails >= READ_FAILS_MAX) {
                 lost();
             }
         }
-        uint32_t ms = s.state == OIC_STATE_RUNNING ? s.click->period_s * 1000u : s.click ? SEARCH_PERIOD_MS : DETECT_PERIOD_MS;
-        xSemaphoreTake(s.wake, pdMS_TO_TICKS(ms));
+        xSemaphoreTake(s.wake, pdMS_TO_TICKS(s.state == OIC_STATE_RUNNING ? s.click->period_s * 1000u : SEARCH_PERIOD_MS));
     }
     if (s.state == OIC_STATE_RUNNING) s.plugin->stop();
     xSemaphoreGive(s.done);
@@ -172,11 +332,20 @@ static void task(void *arg) {
 }
 
 static void release(void) {
+    const bool online = s.online;
     if (s.dev) i2c_master_bus_rm_device(s.dev);
-    if (s.bus) i2c_del_master_bus(s.bus);
+    if (s.i2c) i2c_del_master_bus(s.i2c);
+    if (s.spi) spi_bus_remove_device(s.spi);
+    if (s.spi_bus) spi_bus_free(s.spi_host);
+    for (int p = 0; p < OIC_PIN_COUNT; p++) if (s.pins_used & 1u << p) gpio_reset_pin(GPIOS[p]);
+    forget_index();
     if (s.done) vSemaphoreDelete(s.done);
     if (s.wake) vSemaphoreDelete(s.wake);
+    portENTER_CRITICAL(&s_mux);
+    s_info_ok = false;
+    portEXIT_CRITICAL(&s_mux);
     memset(&s, 0, sizeof s);
+    s.online = online;
 }
 
 void oic_stop(void) {
@@ -187,26 +356,37 @@ void oic_stop(void) {
     release();
 }
 
-esp_err_t oic_start(const char *id, oic_on_value_t on_value, void *ctx) {
-    const bool detect = id && strcmp(id, OIC_AUTO) == 0;
-    const oic_click_t *click = oic_click_find(id);
-    if (!detect && (!click || !click->i2c_address || click->entity_count > VALUES_MAX)) return ESP_ERR_NOT_FOUND;
+esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) {
+    if (!id || strlen(id) >= sizeof s.wanted || !calls->get || !calls->on_value) return ESP_ERR_INVALID_ARG;
     oic_stop();
-    s.detect = detect; s.click = click; s.on_value = on_value; s.ctx = ctx;
+    strcpy(s.wanted, id);
+    s.calls = *calls;
     s.state = OIC_STATE_MISSING;
-    i2c_master_bus_config_t bus = {
+    esp_err_t e = ESP_OK;
+#ifdef OIC_I2C_SDA
+    const i2c_master_bus_config_t bus = {
         .i2c_port = -1, .sda_io_num = OIC_I2C_SDA, .scl_io_num = OIC_I2C_SCL, .clk_source = I2C_CLK_SRC_DEFAULT,
         .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true,   /* en plus des rappels de la carte */
     };
-    esp_err_t e = i2c_new_master_bus(&bus, &s.bus);
-    if (e == ESP_OK && click && !attach(click)) e = ESP_FAIL;
+    e = i2c_new_master_bus(&bus, &s.i2c);
+#endif
     if (e == ESP_OK && (!(s.done = xSemaphoreCreateBinary()) || !(s.wake = xSemaphoreCreateBinary()))) e = ESP_ERR_NO_MEM;
     if (e == ESP_OK && xTaskCreate(task, "click", TASK_STACK, NULL, TASK_PRIORITY, &s.task) != pdPASS) e = ESP_ERR_NO_MEM;
     if (e != ESP_OK) { ESP_LOGE(TAG, "%s : %s", id, esp_err_to_name(e)); s.task = NULL; release(); }
     return e;
 }
 
+void oic_network_ready(void) {
+    s.online = true;
+    if (s.state == OIC_STATE_WAITING && s.wake) xSemaphoreGive(s.wake);
+}
 oic_state_t oic_state(void) { return s.state; }
-const oic_click_t *oic_current(void) { return s.click; }
+bool oic_info(oic_info_t *out) {
+    portENTER_CRITICAL(&s_mux);
+    const bool ok = s_info_ok;
+    *out = s_info;
+    portEXIT_CRITICAL(&s_mux);
+    return ok;
+}
 
 #endif

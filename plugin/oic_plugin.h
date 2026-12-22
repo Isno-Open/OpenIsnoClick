@@ -8,8 +8,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "oic_types.h"
+
 /* À augmenter dès que oic_host_t, oic_plugin_t ou oic_image_t change : un firmware refuse un autre contrat. */
-#define OIC_PLUGIN_ABI   1u
+#define OIC_PLUGIN_ABI   2u
 #define OIC_PLUGIN_MAGIC 0x5043494Fu   /* « OICP » */
 #define OIC_CHIP_ESP32S3 9u            /* esp_chip_id_t */
 #define OIC_SIGNATURE_LEN 64           /* ECDSA P-256, r puis s, à la suite de l'image */
@@ -49,6 +51,7 @@ typedef struct {
     uint32_t magic, abi, chip, size;   /* size : l'image entière, sans la signature */
     uint32_t entry;
     uint32_t ram_src, ram_addr, ram_init, ram_total;
+    uint32_t click;                    /* const oic_click_t * : la déclaration, avec ses entités */
     char id[32], version[16];
 } oic_image_t;
 

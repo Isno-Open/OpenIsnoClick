@@ -8,7 +8,7 @@ fail=0 count=0
 python3 "$root/test/test_gen_click.py" >/dev/null 2>&1 || { echo "ESSAIS DÉJÀ ROUGES"; exit 1; }
 mutate() {  # <description> <texte> <remplacement>
   local d; d="$(mktemp -d)"
-  cp -r "$root/schema" "$root/clicks" "$root/tools" "$root/test" "$d/"
+  cp -r "$root/schema" "$root/clicks" "$root/tools" "$root/test" "$root/plugin" "$root/openisnoclick" "$d/"
   if ! python3 - "$d/tools/gen_click.py" "$2" "$3" <<'P'
 import sys
 p, a, b = sys.argv[1:]
@@ -28,8 +28,9 @@ mutate "écran : schéma non appelé" '    against_schema(screen, "screen.schema
 mutate "entités : règles non appelées" '    errors = [m for e in doc["provides"] for m in entity_errors(e, voc)]' '    errors = []'
 mutate "Click : règles d'entités non appelées" '    errors = [m for e in click.get("provides", []) for m in entity_errors(e, voc)]' '    errors = []'
 mutate "écran : règles non appelées" '    errors = screen_errors(screen, entities)' '    errors = []'
-mutate "génération : connecteur non vérifié" '    fits = [c for c in clicks if not connector_errors(c, board)]' '    fits = clicks'
-mutate "génération : Click écartée en silence" '            print("non proposée : " + m, file=sys.stderr)' '            pass'
+mutate "index : signature oubliée" 'sign["register"], sign["mask"], sign["value"], click["power"]["rail"]' 'sign["register"], 0, sign["value"], click["power"]["rail"]'
+mutate "index : broches oubliées" 'pin_mask(needed_pins(click))' '0'
+mutate "broches de la carte oubliées" '% pin_mask(gpio)]' '% 0]'
 mutate "unité canonique non imposée" 'unit != voc["classes"][cls]["unit"]' 'False'
 mutate "courant non vérifié" 'elif click["power"]["max_ma"] > budget' 'elif False'
 mutate "bus non câblé accepté" 'elif link.get(chip["bus"]) is None' 'elif False'

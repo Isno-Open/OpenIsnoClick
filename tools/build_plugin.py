@@ -22,7 +22,7 @@ import gen_click as g  # noqa: E402
 PLUGIN = g.ROOT / "plugin"
 ESSAYS = g.ROOT / "test" / "plugin"
 TOOL = "xtensa-esp32s3-elf-"
-IMAGE_FIELDS = ("magic", "abi", "chip", "size", "entry", "ram_src", "ram_addr", "ram_init", "ram_total")
+IMAGE_FIELDS = ("magic", "abi", "chip", "size", "entry", "ram_src", "ram_addr", "ram_init", "ram_total", "click")
 IMAGE_HEAD = "<%dI32s16s" % len(IMAGE_FIELDS)
 CFLAGS = ["-std=gnu17", "-Os", "-mlongcalls", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra", "-Werror"]
 # Le code officiel n'est pas à nous : ses avertissements ne nous arrêtent pas, ses erreurs oui.
@@ -192,8 +192,9 @@ def build(click, out):
     names = ['-DOIC_ID="%s"' % click["id"], '-DOIC_VERSION="%s"' % click["driver"]["version"]]
     # Aucun chemin de la machine dans l'image : la même chez tout le monde.
     paths = ["-ffile-prefix-map=%s=." % g.ROOT, "-ffile-prefix-map=%s=." % out.resolve(), "-ffile-prefix-map=%s=." % out]
+    declaration = written(obj / "declaration.c", g.generate_click_c(click, g.vocabulary()))
     objects = []
-    for flags, files in ((CFLAGS, ours + [PLUGIN / "image.c"]), (VENDOR_CFLAGS, theirs)):
+    for flags, files in ((CFLAGS, ours + [PLUGIN / "image.c", declaration]), (VENDOR_CFLAGS, theirs)):
         for f in files:
             objects.append(obj / (f.stem + ".o"))
             run(TOOL + "gcc", *flags, *paths, *names, *includes(vendor), "-include", PLUGIN / "mikrosdk" / "preinit.h", "-DPREINIT_SUPPORTED", "-c", f, "-o", objects[-1])
