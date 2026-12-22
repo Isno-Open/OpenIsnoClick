@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema"
 CLICKS = ROOT / "clicks"
 
-KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY = "number", "text", "enum", "binary"
-KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY)
+KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP = "number", "text", "enum", "binary", "timestamp"
+KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP)
 FROM_RADIOS = "board.radios"
 BUS_I2C, BUS_SPI, BUS_UART = "i2c", "spi", "uart"
 SPI_PINS = ("sck", "miso", "mosi", "cs")
@@ -118,11 +118,13 @@ def entity_errors(e, voc):
     elif cls is not None:
         errors.append("%s : une entité %s n'a pas de classe" % (name, kind))
     if kind != KIND_NUMBER:
-        errors += ["%s : « %s » n'a de sens que pour un nombre" % (name, k) for k in ("unit", "precision") if k in e]
+        errors += ["%s : « %s » n'a de sens que pour un nombre" % (name, k) for k in ("unit", "precision", "state_class") if k in e]
+    elif "state_class" in e and e["state_class"] not in voc["state_classes"]:
+        errors.append("%s : state_class inconnu « %s »" % (name, e["state_class"]))
     if (kind == KIND_ENUM) != ("values" in e):
         errors.append("%s : « values » va avec la nature enum, et seulement elle" % name)
-    if bool(PLACEHOLDER.search(name)) != ("instances" in e):
-        errors.append("%s : un nom à {…} déclare « instances », et seulement lui" % name)
+    if bool(PLACEHOLDER.search(name)) != (("instances" in e) + ("ids" in e) == 1) or ("instances" in e and "ids" in e):
+        errors.append("%s : un nom à {…} déclare « instances » ou « ids », et seulement lui" % name)
     if len(PLACEHOLDER.findall(name)) > 1:
         errors.append("%s : un seul {…} par nom" % name)
     return errors
@@ -147,17 +149,28 @@ def load_entities(path, voc):
 
 
 def expand(entities, board):
-    """Les entités par radio, une par bande que la CARTE déclare. Celles créées à l'exécution (volets) restent
-    des modèles : la construction ne peut pas les énumérer."""
+    """Les entités par radio, une par bande que la CARTE déclare, et celles dont les exemplaires sont listés
+    (`ids`). Celles créées à l'exécution (volets) restent des modèles : on ne peut pas les énumérer ici."""
     out = []
     for e in entities:
-        if e.get("instances") != FROM_RADIOS:
+        if e.get("instances") == FROM_RADIOS:
+            ids = [str(radio["band"]) for radio in board.get("radios", [])]
+        elif "ids" in e:
+            ids = e["ids"]
+        else:
             out.append(e)
             continue
-        for radio in board.get("radios", []):
-            out.append({**{k: v for k, v in e.items() if k != "instances"},
-                        "name": PLACEHOLDER.sub(str(radio["band"]), e["name"])})
+        out += [{**{k: v for k, v in e.items() if k not in ("instances", "ids")},
+                 "name": PLACEHOLDER.sub(i, e["name"]),
+                 "label": {lang: "%s %s" % (text, i) for lang, text in e["label"].items()}} for i in ids]
     return out
+
+
+def against_unique(entities, path):
+    """Deux modèles différents ne doivent pas donner le même nom une fois remplis."""
+    twice = duplicates([e["name"] for e in entities])
+    if twice:
+        raise Refused(["%s : %s : nom en double une fois rempli" % (path, n) for n in twice])
 
 
 # --- Click ----------------------------------------------------------------------------------------------
@@ -167,7 +180,7 @@ def load_click(path, voc):
     against_schema(click, "click.schema.json", path)
     errors = [m for e in click.get("provides", []) for m in entity_errors(e, voc)]
     errors += ["%s : nom en double" % n for n in duplicates([e["name"] for e in click.get("provides", [])])]
-    errors += ["%s : une Click ne fournit pas d'entité à {…}" % e["name"] for e in click.get("provides", []) if "instances" in e]
+    errors += ["%s : une Click ne fournit pas d'entité à {…}" % e["name"] for e in click.get("provides", []) if "instances" in e or "ids" in e]
     if click["id"] != Path(path).stem:
         errors.append("l'id « %s » n'est pas le nom du fichier" % click["id"])
     for chip in click["chips"]:
@@ -284,14 +297,16 @@ def c_str(text):
 
 def c_entity(e, voc, prefix=""):
     cls = e.get("class")
-    unit = voc["classes"][cls]["unit"] if e["kind"] == KIND_NUMBER and cls else e.get("unit", "")
-    return "    { %s, OIC_KIND_%s, OIC_CLASS_%s, %s, %d, %s, %s }," % (
-        c_str(prefix + e["name"]), c_name(e["kind"]), c_name(cls) if cls else "NONE", c_str(unit),
-        e.get("precision", 0), c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
+    rule = voc["classes"][cls] if e["kind"] == KIND_NUMBER and cls else {}
+    return "    { %s, OIC_KIND_%s, OIC_CLASS_%s, %s, %s, %d, %d, %s, %s }," % (
+        c_str(prefix + e["name"]), c_name(e["kind"]), c_name(cls) if cls else "NONE",
+        c_str(rule.get("unit", e.get("unit", ""))), c_str(e.get("state_class", rule.get("state_class", ""))),
+        e.get("precision", 0), "category" in e, c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
 
 
 def generate_c(doc, board, clicks, voc):
     entities = expand(doc["provides"], board)
+    against_unique(entities, doc["firmware"])
     classes = list(voc["classes"]) + voc["binary_classes"]
     fits = [c for c in clicks if not connector_errors(c, board)]
     link = board.get("mikrobus_link") or {}
@@ -303,13 +318,15 @@ def generate_c(doc, board, clicks, voc):
         "typedef enum {", "    OIC_CLASS_NONE = 0,"]
     out += ["    OIC_CLASS_%s," % c_name(c) for c in classes]
     out += ["    OIC_CLASS_COUNT", "} oic_class_t;", "",
-            "/* Par classe : son device_class et son state_class dans Home Assistant (\"\" = aucun). */",
-            "static const struct { const char *device_class, *state_class; } OIC_CLASSES[OIC_CLASS_COUNT] = {",
-            '    [OIC_CLASS_NONE] = { "", "" },']
-    out += ["    [OIC_CLASS_%s] = { %s, %s }," % (c_name(c), c_str(c), c_str(voc["classes"].get(c, {}).get("state_class", ""))) for c in classes]
+            "/* Le device_class de Home Assistant de chaque classe (\"\" = aucun). */",
+            "static const char *const OIC_DEVICE_CLASS[OIC_CLASS_COUNT] = {",
+            '    [OIC_CLASS_NONE] = "",']
+    out += ["    [OIC_CLASS_%s] = %s," % (c_name(c), c_str(c)) for c in classes]
     out += ["};", "",
             "typedef struct {", "    const char *name;          /* un nom à {…} est un modèle, rempli à l'exécution */",
-            "    oic_kind_t kind;", "    oic_class_t cls;", "    const char *unit;", "    uint8_t precision;",
+            "    oic_kind_t kind;", "    oic_class_t cls;", "    const char *unit;",
+            "    const char *state_class;   /* Home Assistant ; \"\" = aucun */", "    uint8_t precision;",
+            "    uint8_t diagnostic;        /* 1 : entité de diagnostic, à ranger à part */",
             "    const char *label_fr, *label_en;", "} oic_entity_t;", "",
             "/* Ce que le firmware expose, sur cette carte. */",
             "static const oic_entity_t OIC_FIRMWARE_ENTITIES[] = {"]
@@ -338,8 +355,8 @@ def generate_c(doc, board, clicks, voc):
                 c_str(c["id"]), c_str(c["name"]), c_str(c["mpn"]), c_str(c["chips"][0]["compatible"]),
                 c["chips"][0].get("address", 0), c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])))]
         out += ["};"]
-    if link.get(BUS_I2C):
-        bus = board[link[BUS_I2C]]
+    bus = board.get(link.get(BUS_I2C))   # un lien vers un bloc absent : aucune Click I2C, donc aucun bus
+    if bus:
         out += ["", "/* Le bus I2C câblé jusqu'au mikroBUS. */", "#define OIC_I2C_SDA %d" % bus["sda"], "#define OIC_I2C_SCL %d" % bus["scl"]]
     return "\n".join(out) + "\n"
 
@@ -370,16 +387,21 @@ def cmd_check(_args, voc):
 def cmd_entities(args, voc):
     doc = load_entities(args[0], voc)
     entities = expand(doc["provides"], read_board(args[1])) if len(args) > 1 else doc["provides"]
+    against_unique(entities, args[0])
     for e in entities:
         print("%-28s %-7s %s" % (e["name"], e["kind"], e.get("class", "")))
 
 
 def cmd_screen(args, voc):
-    entities = expand(load_entities(args[1], voc)["provides"], read_board(args[2]))
+    board = read_board(args[2])
+    entities = expand(load_entities(args[1], voc)["provides"], board)
     if len(args) > 3:
         click = next((c for c in load_clicks(voc) if c["id"] == args[3]), None)
         if click is None:
             raise Refused(["Click inconnue : %s" % args[3]])
+        misfit = connector_errors(click, board)
+        if misfit:
+            raise Refused(misfit)
         entities += [{**e, "name": CLICK_PREFIX + e["name"]} for e in click.get("provides", [])]
     print("%s : valide" % load_screen(args[0], entities)["screen"])
 

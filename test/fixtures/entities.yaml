@@ -23,6 +23,16 @@ provides:
     unit: "%"
     instances: runtime
     label: { fr: Ouverture, en: Opening }
+  - name: room.hours.{n}
+    kind: number
+    unit: h
+    state_class: total_increasing
+    category: diagnostic
+    ids: [p1, p2]
+    label: { fr: Heures, en: Hours }
+  - name: room.seen
+    kind: timestamp
+    label: { fr: Vu, en: Seen }
 consumes:
   - name: sunlight
     class: illuminance

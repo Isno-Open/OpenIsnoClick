@@ -11,11 +11,17 @@ classes:
   illuminance:     { unit: "lx",  state_class: measurement }
   carbon_dioxide:  { unit: "ppm", state_class: measurement }
   signal_strength: { unit: "dBm", state_class: measurement }
-  duration:        { unit: "s",   state_class: total_increasing }
+  duration:        { unit: "s",   state_class: measurement }
+  frequency:       { unit: "MHz", state_class: measurement }
+  data_size:       { unit: "B",   state_class: measurement }
+  monetary:        { unit: "€",   state_class: total }
   weight:          { unit: "kg",  state_class: measurement }
 
-# Classes d'une entité binaire (binary_sensor de Home Assistant) : ni unité, ni state_class.
-binary_classes: [problem, heat, connectivity, battery]
+# Une entité peut préciser son propre `state_class` (un compteur d'heures ne fait que monter).
+state_classes: [measurement, total, total_increasing]
 
-# Unités permises pour un nombre SANS classe Home Assistant (un pourcentage d'ouverture, des heures).
-plain_units: ["%", "h"]
+# Classes d'une entité binaire (binary_sensor de Home Assistant) : ni unité, ni state_class.
+binary_classes: [problem, heat, connectivity, battery, update, running]
+
+# Unités permises pour un nombre SANS classe Home Assistant (une ouverture, des heures, un azimut).
+plain_units: ["%", "h", "d", "kg/d", "°"]

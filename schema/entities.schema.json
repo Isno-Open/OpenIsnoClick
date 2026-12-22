@@ -22,12 +22,15 @@
       "required": ["name", "kind", "label"],
       "properties": {
         "name": { "type": "string", "pattern": "^([a-z][a-z0-9_]*|\\{[a-z]+\\})(\\.([a-z][a-z0-9_]*|\\{[a-z]+\\}))*$" },
-        "kind": { "enum": ["number", "text", "enum", "binary"] },
+        "kind": { "enum": ["number", "text", "enum", "binary", "timestamp"] },
         "class": { "type": "string" },
         "unit": { "type": "string" },
         "precision": { "type": "integer", "minimum": 0, "maximum": 3 },
         "values": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
         "instances": { "enum": ["board.radios", "runtime"] },
+        "ids": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_]+$" } },
+        "state_class": { "type": "string" },
+        "category": { "enum": ["diagnostic"] },
         "label": { "$ref": "#/$defs/label" }
       }
     },

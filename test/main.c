@@ -20,8 +20,11 @@ int main(void) {
     assert(strcmp(c->id, "veml7700-click") == 0 && c->i2c_address == 0x10 && c->period_s == 30 && c->entity_count == 1);
     assert(strcmp(c->entities[0].name, "click.illuminance") == 0 && strcmp(c->entities[0].unit, "lx") == 0);
     assert(strcmp(c->entities[0].label_fr, "Luminosité") == 0);
-    assert(strcmp(OIC_CLASSES[OIC_CLASS_ILLUMINANCE].device_class, "illuminance") == 0);
-    assert(strcmp(OIC_CLASSES[OIC_CLASS_ILLUMINANCE].state_class, "measurement") == 0);
+    assert(strcmp(OIC_DEVICE_CLASS[OIC_CLASS_ILLUMINANCE], "illuminance") == 0);
+    assert(strcmp(c->entities[0].state_class, "measurement") == 0 && !c->entities[0].diagnostic);
+    const oic_entity_t *hours = find("room.hours.p2");
+    assert(hours && strcmp(hours->state_class, "total_increasing") == 0 && strcmp(hours->unit, "h") == 0 && hours->diagnostic);
+    assert(strcmp(hours->label_fr, "Heures p2") == 0 && find("room.seen")->kind == OIC_KIND_TIMESTAMP);
     assert(OIC_I2C_SDA == 12 && OIC_I2C_SCL == 13);
     return 0;
 }

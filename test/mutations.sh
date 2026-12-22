@@ -4,6 +4,8 @@
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0 count=0
+# Une mutation ne prouve rien si les essais échouent déjà.
+python3 "$root/test/test_gen_click.py" >/dev/null 2>&1 || { echo "ESSAIS DÉJÀ ROUGES"; exit 1; }
 mutate() {  # <description> <texte> <remplacement>
   local d; d="$(mktemp -d)"
   cp -r "$root/schema" "$root/clicks" "$root/tools" "$root/test" "$d/"
@@ -33,6 +35,8 @@ mutate "courant non vérifié" 'elif click["power"]["max_ma"] > budget' 'elif Fa
 mutate "bus non câblé accepté" 'elif link.get(chip["bus"]) is None' 'elif False'
 mutate "broche absente acceptée" 'for p in sorted(needed - set(pins))' 'for p in ()'
 mutate "clé YAML en double acceptée" '        if key in seen:' '        if False:'
+mutate "nom en double une fois rempli accepté" '    against_unique(entities, doc["firmware"])' '    pass'
+mutate "écran : Click incompatible acceptée" '        if misfit:' '        if False:'
 mutate "« off » lu comme un booléen" 'if tag != BOOL_TAG]' 'if tag]'
 mutate "refus sans code de sortie" '            print("REFUSÉ " + m, file=sys.stderr)
         return 1' '            print("REFUSÉ " + m, file=sys.stderr)

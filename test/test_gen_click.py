@@ -78,7 +78,10 @@ class Entities(Base):
         self.bad(["provides", 1, "class"], "temperature", "n'a pas de classe")
         self.bad(["provides", 1, "values"], None, "values")
         self.bad(["provides", 2, "precision"], 1, "n'a de sens que pour un nombre")
-        self.bad(["provides", 0, "instances"], None, "déclare « instances »")
+        self.bad(["provides", 0, "instances"], None, "« instances » ou « ids »")
+        self.bad(["provides", 5, "instances"], "runtime", "« instances » ou « ids »")
+        self.bad(["provides", 5, "state_class"], "rising", "state_class inconnu")
+        self.bad(["provides", 6, "state_class"], "total", "n'a de sens que pour un nombre")
         self.bad(["provides", 1, "instances"], "runtime", "et seulement lui")
         self.bad(["provides", 0, "name"], "radio.{band}.{band}", "un seul {…}")
         self.bad(["provides", 1, "name"], "room.alarm", "nom en double")
@@ -87,6 +90,14 @@ class Entities(Base):
         self.bad(["provides", 1, "label"], {"fr": "État"}, "« en » absent")
         self.bad(["provides", 1, "typo"], 1, "champ inconnu")
         self.bad(["consumes", 0, "class"], "brightness", "classe inconnue")
+
+    def test_filled_names_stay_unique(self):
+        doc = edit(load(FIX / "entities.yaml"), ["provides", 6, "name"], "room.hours.p2")
+        path = self.file("e.yaml", doc)
+        for args in (["entities", str(path), str(FIX / "board.json")], ["c", str(path), str(FIX / "board.json"), str(Path(self.tmp.name) / "o.h")]):
+            r = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_click.py"), *args], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, args[0])
+            self.assertIn("une fois rempli", r.stderr)
 
     def test_duplicate_yaml_key(self):
         self.refused(lambda: g.read_yaml(self.file("d.yaml", "a: 1\na: 2\n")), "clé en double")
@@ -209,6 +220,18 @@ class Command(Base):
         self.assertEqual(r.returncode, 0)
         self.assertIn("non proposée", r.stderr)
         self.assertIn("#define OIC_CLICK_COUNT 0", header.read_text())
+
+    def test_link_to_a_missing_bus(self):
+        board = self.file("b.json", json.dumps(edit(self.board, ["i2c"], None)))
+        header = Path(self.tmp.name) / "oic.h"
+        self.assertEqual(self.run_cmd("c", FIX / "entities.yaml", board, header).returncode, 0)
+        self.assertNotIn("OIC_I2C_SDA", header.read_text())
+
+    def test_screen_refuses_a_click_that_does_not_fit(self):
+        board = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
+        r = self.run_cmd("screen", FIX / "screen.yaml", FIX / "entities.yaml", board, "veml7700-click")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("5 mA demandés", r.stderr)
 
     def test_refusal_exits_1(self):
         bad = self.file("e.yaml", edit(load(FIX / "entities.yaml"), ["provides", 0, "unit"], "dB"))
