@@ -92,7 +92,14 @@ static void on_value(const oic_click_t *click, const oic_entity_t *e, float valu
     oic_value_text(&m, text, sizeof text);
     s_host->publish(topic, text);
 }
-static void on_change(void) { s_host->announce_soon(); }
+static void on_change(void) {
+    if (oic_state() == OIC_STATE_FETCHING) {   /* une autre version du pilote peut déclarer d'autres mesures */
+        portENTER_CRITICAL(&s_mux);
+        s_id[0] = 0;
+        portEXIT_CRITICAL(&s_mux);
+    }
+    s_host->announce_soon();
+}
 
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken) {
     static oic_host_calls_t calls = { .on_value = on_value, .on_change = on_change };

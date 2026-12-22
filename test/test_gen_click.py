@@ -128,6 +128,8 @@ class Clicks(Base):
         self.bad(["period_s"], None, "« period_s »")
         self.bad(["mpn"], "3444", "ne respecte pas")
         self.bad(["provides", 0, "name"], "a" * 24, "plus de 23")
+        self.bad(["provides", 0, "name"], "status", "réservé")
+        self.bad(["provides", 0, "label", "fr"], "a" * 46 + "é", "plus de 47 octets")
         self.bad(["provides", 0], {"name": "alarm", "kind": "binary", "class": "problem", "label": {"fr": "A", "en": "A"}}, "que des nombres")
         two = [{"name": n, "kind": "number", "label": {"fr": "A", "en": "A"}} for n in ("a.b", "a_b")]
         self.bad(["provides"], two, "le même topic")

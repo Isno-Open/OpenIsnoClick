@@ -98,6 +98,7 @@ class Tools(unittest.TestCase):
     def test_slug_length_agrees(self):
         h = (ROOT / "openisnoclick" / "include" / "oic_ha.h").read_text()
         self.assertEqual(int(re.search(r"#define OIC_SLUG_MAX\s+(\d+)", h).group(1)) - 1, g.SLUG_MAX)
+        self.assertIn("char label[%d], label_en[%d]" % ((g.LABEL_MAX + 1,) * 2), h)
 
     def test_index_and_contract_agree(self):
         """Le firmware demande l'index de son contrat, sous le nom qu'on publie."""

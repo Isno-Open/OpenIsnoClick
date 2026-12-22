@@ -37,6 +37,9 @@ PINS = ("an", "rst", "cs", "sck", "miso", "mosi", "pwm", "int", "rx", "tx", "scl
 INDEX_SEPARATOR = "|"
 # Le nom d'une mesure tient dans OIC_SLUG_MAX (openisnoclick/include/oic_ha.h), zéro final compris.
 SLUG_MAX = 23
+SLUG_RESERVED = "status"   # la disponibilité de la Click (oic_ha_topic)
+# De même pour ses libellés, en octets (oic_measure_t).
+LABEL_MAX = 47
 RAIL_BUDGET = {"3v3": "max_ma_3v3", "5v": "max_ma_5v"}
 # Le préfixe sous lequel les entités d'une Click rejoignent celles du firmware.
 CLICK_PREFIX = "click."
@@ -187,6 +190,8 @@ def load_click(path, voc):
     errors += ["%s : une Click ne fournit pas d'entité à {…}" % e["name"] for e in click.get("provides", []) if "instances" in e or "ids" in e]
     slugs = [e["name"].replace(".", "_") for e in click.get("provides", [])]   # oic_slug, dans oic_ha.c
     errors += ["%s : nom de plus de %d caractères" % (s, SLUG_MAX) for s in slugs if len(s) > SLUG_MAX]
+    errors += ["%s : nom réservé" % s for s in slugs if s == SLUG_RESERVED]
+    errors += ["%s : libellé de plus de %d octets" % (e["name"], LABEL_MAX) for e in click.get("provides", []) for t in e["label"].values() if len(t.encode()) > LABEL_MAX]
     errors += ["%s : deux mesures auraient le même topic" % s for s in duplicates(slugs)]
     errors += ["%s : une Click ne rend que des nombres pour l'instant" % e["name"] for e in click.get("provides", []) if e["kind"] != KIND_NUMBER]
     if click["id"] != Path(path).stem:
