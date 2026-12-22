@@ -69,6 +69,7 @@ class OneFile(unittest.TestCase):
         self.fails("plus que son rythme", "floats-click", spoil=[("    float v0[1]", "    for (int i = 0; i < 61; i++) Delay_ms(1000);\n    float v0[1]")])
         self.fails("invente une mesure", "floats-click", spoil=[no_range, ("mikrosdk_failed();   /* beaucoup", "false;   /* beaucoup")])
         self.fails("hors de sa plage : 65536", "floats-click", spoil=[no_range])   # réponse abîmée : le pilote officiel rend 65536
+        self.fails("ne repart pas", "args-click", spoil=[("    mikrosdk_failed();   /* une lecture", "    /* une lecture")])
         self.fails("écrit plus de 2", "floats-click", spoil=[("    float v0[1]", "    values[2] = 1;\n    float v0[1]")])
         self.fails("pas rendue", "floats-click", spoil=[no_range, ("values[1] = v1[0] * 1.0f;", "(void)v1;")])
         self.fails("attend sans fin", "floats-click", spoil=[("    float v0[1]", "    while (1) Delay_ms(1);\n    float v0[1]")])

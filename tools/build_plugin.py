@@ -133,6 +133,7 @@ static bool start(void) {
 static void stop(void) {}
 
 static bool read_values(float *values) {
+    mikrosdk_failed();   /* une lecture ratée ne condamne pas la suivante */
 %s
     for (int i = 0; i < %d; i++) if (!(values[i] >= RANGES[i][0] && values[i] <= RANGES[i][1])) return false;   /* NaN compris */
     return !mikrosdk_failed();   /* beaucoup de pilotes officiels ignorent les erreurs du bus */

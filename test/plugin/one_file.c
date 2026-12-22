@@ -38,7 +38,7 @@ static bool h_i2c(uint8_t address, const uint8_t *tx, size_t nt, uint8_t *rx, si
         bus_strayed = true;   /* le dire une fois suffit */
         CHECK(false, "parle à l'adresse 0x%02X, la déclaration dit 0x%02X", address, (unsigned)ESSAY_ADDRESS);
     }
-    if (bus.dead) return false;
+    if (bus.dead) { if (nr) memset(rx, 0xFF, nr); return false; }   /* un bus sans personne se lit à 1 */
     for (size_t i = 0; i < nr; i++) rx[i] = answer();
     return true;
 }
@@ -89,9 +89,18 @@ int main(void) {
         bus.answer = a;
         bool started = d->start();   /* refuser une réponse absurde est permis */
         calls += bus.calls;
-        for (int i = 0; started && i < 2; i++) { values += read_checked(d); calls += bus.calls; }
+        bool believed = false;
+        uint32_t seed = 0;
+        for (int i = 0; started && i < 8; i++) {
+            uint32_t before = bus.seed;
+            if (read_checked(d)) { believed = true; seed = before; values++; }
+            calls += bus.calls;
+        }
         bus.dead = true;
         CHECK(!read_checked(d), "invente une mesure quand on débranche la carte");
+        bus.dead = false;
+        bus.seed = seed;   /* la même réponse que lors d'une lecture réussie */
+        CHECK(!believed || read_checked(d), "ne repart pas quand la carte revient");
         d->stop();
     }
     CHECK(calls, "ne parle jamais à la puce");
