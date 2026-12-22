@@ -25,13 +25,19 @@ SCHEMA = ROOT / "schema"
 CLICKS = ROOT / "clicks"
 
 KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP = "number", "text", "enum", "binary", "timestamp"
-KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP)
+KIND_SWITCH, KIND_LEVEL, KIND_LIGHT = "switch", "level", "light"
+# Même ordre qu'oic_kind_t (plugin/oic_types.h).
+KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP, KIND_SWITCH, KIND_LEVEL, KIND_LIGHT)
+LEVELS = {KIND_LEVEL, KIND_LIGHT}            # de 0 à 100 %
+ORDERS = LEVELS | {KIND_SWITCH}              # se commandent ; les autres se lisent
+VALUE = "VALUE"                              # l'argument qui reçoit le niveau (driver.write)
 FROM_RADIOS = "board.radios"
 BUS_I2C, BUS_SPI, BUS_UART = "i2c", "spi", "uart"
+BUS_PINS_ONLY = "pins"   # ni bus ni adresse : des broches, déclarées dans `pins`
 # Les champs que le bloc d'un bus porte dans la déclaration de carte.
 BUS_FIELDS = {BUS_I2C: ("sda", "scl"), BUS_UART: ("tx", "rx")}
 SPI_PINS = ("sck", "miso", "mosi", "cs")
-BUS_PINS = {BUS_I2C: BUS_FIELDS[BUS_I2C], BUS_SPI: SPI_PINS, BUS_UART: BUS_FIELDS[BUS_UART]}
+BUS_PINS = {BUS_I2C: BUS_FIELDS[BUS_I2C], BUS_SPI: SPI_PINS, BUS_UART: BUS_FIELDS[BUS_UART], BUS_PINS_ONLY: ()}
 # L'ordre d'oic_pin_t (plugin/oic_plugin.h), que test/test_plugin_tools.py compare.
 PINS = ("an", "rst", "cs", "sck", "miso", "mosi", "pwm", "int", "rx", "tx", "scl", "sda")
 INDEX_SEPARATOR = "|"
@@ -193,7 +199,7 @@ def load_click(path, voc):
     errors += ["%s : nom réservé" % s for s in slugs if s == SLUG_RESERVED]
     errors += ["%s : libellé de plus de %d octets" % (e["name"], LABEL_MAX) for e in click.get("provides", []) for t in e["label"].values() if len(t.encode()) > LABEL_MAX]
     errors += ["%s : deux mesures auraient le même topic" % s for s in duplicates(slugs)]
-    errors += ["%s : une Click ne rend que des nombres pour l'instant" % e["name"] for e in click.get("provides", []) if e["kind"] != KIND_NUMBER]
+    errors += ["%s : une Click rend des nombres et reçoit des ordres, pas une entité %s" % (e["name"], e["kind"]) for e in click.get("provides", []) if e["kind"] not in ORDERS | {KIND_NUMBER}]
     if click["id"] != Path(path).stem:
         errors.append("l'id « %s » n'est pas le nom du fichier" % click["id"])
     for chip in click["chips"]:
@@ -206,14 +212,31 @@ def load_click(path, voc):
             errors.append("%s : signature impossible, « value » a des bits hors de « mask »" % chip["compatible"])
     if ("provides" in click) == ("display" in click):
         errors.append("une Click fournit des mesures (« provides ») ou un écran (« display »), l'un des deux")
-    if ("provides" in click) != ("period_s" in click):
-        errors.append("« period_s » va avec « provides » : le rythme de lecture des mesures")
-    if "read" in click["driver"]:
-        given = [n for r in click["driver"]["read"] for n in r["gives"]]
-        if sorted(given) != sorted(e["name"] for e in click.get("provides", [])):
+    by_name = {e["name"]: e["kind"] for e in click.get("provides", [])}
+    readable = [n for n, k in by_name.items() if k not in ORDERS]
+    if bool(readable) != ("period_s" in click):
+        errors.append("« period_s » va avec les mesures : le rythme de leur lecture")
+    if any(k in ORDERS for k in by_name.values()) and any("signature" in c for c in click["chips"]):
+        errors.append("une Click qui reçoit des ordres se choisit à la main : pas de « signature »")
+    if {"read", "write"} & set(click["driver"]):   # colle engendrée : elle doit tout couvrir
+        given = [n for r in click["driver"].get("read", []) for n in r["gives"]]
+        orders = click["driver"].get("write", [])
+        if sorted(given) != sorted(readable):
             errors.append("« driver.read » doit rendre chaque mesure de « provides », une fois")
-        if chip["bus"] not in (BUS_I2C, BUS_SPI):
-            errors.append("%s : pas encore de pilote sur ce bus" % chip["compatible"])
+        if sorted(o["sets"] for o in orders) != sorted(n for n, k in by_name.items() if k in ORDERS):
+            errors.append("« driver.write » doit régler chaque entité qui se commande, une fois")
+        for o in orders:
+            level = by_name.get(o["sets"]) in LEVELS
+            if set(o) - {"sets"} != ({"level", "max"} if level else {"on", "off"}):
+                errors.append("%s : %s" % (o["sets"], "« level » et « max », rien d'autre" if level else "« on » et « off », rien d'autre"))
+            elif level and o["level"].get("args", []).count(VALUE) != 1:
+                errors.append("%s : VALUE doit être un des arguments de « level »" % o["sets"])
+            elif not level and any(VALUE in o[k].get("args", []) for k in ("on", "off")):
+                errors.append("%s : VALUE n'a de sens que pour un niveau" % o["sets"])
+    if chip["bus"] == BUS_PINS_ONLY and not click.get("pins"):
+        errors.append("%s : sans bus, « pins » dit ses broches" % chip["compatible"])
+    if chip["bus"] not in (BUS_I2C, BUS_SPI, BUS_PINS_ONLY):
+        errors.append("%s : pas encore de pilote sur ce bus" % chip["compatible"])
     if errors:
         raise Refused(["%s : %s" % (path, m) for m in errors])
     return click
@@ -267,6 +290,8 @@ def connector_errors(click, board):
     for chip in click["chips"]:
         if chip["bus"] == BUS_SPI:
             needed |= set(SPI_PINS)
+        elif chip["bus"] == BUS_PINS_ONLY:
+            pass
         elif link.get(chip["bus"]) is None:
             errors.append("%s : bus %s non câblé jusqu'au mikroBUS" % (who, chip["bus"]))
         elif linked_bus(board, chip["bus"]) is None:
@@ -417,7 +442,7 @@ def index_line(click, abi, size):
     chip = click["chips"][0]
     sign = chip.get("signature", {"register": 0, "mask": 0, "value": 0})
     return INDEX_SEPARATOR.join(map(str, (
-        click["id"], click["driver"]["version"], abi, size, "display" if "display" in click else "sensor", chip.get("address", 0),
+        click["id"], click["driver"]["version"], abi, size, "display" if "display" in click else "entities", chip.get("address", 0),
         sign["register"], sign["mask"], sign["value"], click["power"]["rail"], click["power"]["max_ma"], pin_mask(needed_pins(click)), click["name"])))
 
 

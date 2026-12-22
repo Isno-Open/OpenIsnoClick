@@ -41,7 +41,7 @@ for i, d in enumerate(slots):
     at = 0x400000 + i * 0x10000
     flash[at:at + 0x10000] = d.ljust(0x10000, b"\xff")
 # L'index publié, dans le dernier emplacement : main.c joue GitHub avec.
-index = "\n".join(["OIC-INDEX 1"] + [g.index_line(c, b.read_head(i)["abi"], len(d)) for c, i, d in zip(g.load_clicks(g.vocabulary()), images, signed)]) + "\n"
+index = "\n".join(["OIC-INDEX 2"] + [g.index_line(c, b.read_head(i)["abi"], len(d)) for c, i, d in zip(g.load_clicks(g.vocabulary()), images, signed)]) + "\n"
 flash[-0x10000:] = index.encode().ljust(0x10000, b"\0")
 (work / "flash.bin").write_bytes(flash)
 P
@@ -51,5 +51,5 @@ timeout "$limit" qemu-system-xtensa -nographic -machine esp32s3 -accel tcg,threa
 pid=$!
 for _ in $(seq "$limit"); do sleep 1; grep -qaE "EMULATEUR :|Guru|abort\(\)|Rebooting" "$work/qemu.log" && break; kill -0 $pid 2>/dev/null || break; done
 sleep 1; kill $pid 2>/dev/null || true
-tr -d '\r' < "$work/qemu.log" | grep -aE "OK$|ÉCHEC|refusé|chargé|téléchargement :|Guru|abort|EXCVADDR|Backtrace" | sed 's/\x1b\[[0-9;]*m//g' | head -60
+tr -d '\r' < "$work/qemu.log" | grep -aE "OK$|ÉCHEC|refusé|chargé|téléchargement :|Guru|abort|EXCVADDR|Backtrace" | sed 's/\x1b\[[0-9;]*m//g'
 grep -qa "EMULATEUR : OK" "$work/qemu.log"

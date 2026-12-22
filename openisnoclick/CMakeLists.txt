@@ -32,4 +32,4 @@ endif()
 idf_component_register(SRCS "src/oic_runtime.c" "src/oic_index.c" "src/oic_store.c" "src/oic_loader.c" "src/oic_https.c" "src/oic_ha.c" "src/oic_service.c"
                        INCLUDE_DIRS "include" "../plugin" "${OIC_GEN_DIR}"
                        REQUIRES spi_flash
-                       PRIV_REQUIRES nvs_flash esp_driver_i2c esp_driver_spi esp_driver_gpio esp_timer esp_http_client app_update bootloader_support hal esp_mm mbedtls)
+                       PRIV_REQUIRES nvs_flash esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_timer esp_http_client app_update bootloader_support hal esp_mm mbedtls)

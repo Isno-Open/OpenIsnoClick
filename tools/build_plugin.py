@@ -74,8 +74,24 @@ def step(kind, call):
     return "    %s;" % call if kind == "void" else "    if (%s != 0) return false;" % call
 
 
+def takes_integer(params, args):
+    """Le paramètre qui reçoit VALUE est-il un entier ? Un float, lui, prend le niveau tel quel."""
+    return g.VALUE in args and len(params) > 1 + args.index(g.VALUE) and params[1 + args.index(g.VALUE)] != "float"
+
+
+def order(known, ctx, o, errors, value=None):
+    """L'appel d'un ordre : on, off ou level. `value` : l'expression C du niveau."""
+    kind, params = known.get(o["call"], (None, []))
+    args = [value if a == g.VALUE else a for a in o.get("args", [])]
+    if kind is None:
+        errors.append("%s : fonction absente du pilote officiel" % o["call"])
+    elif params[:1] != [ctx] or len(params) != 1 + len(args) or any("*" in p for p in params[1:]):
+        errors.append("%s : « args » ne correspond pas à %s(%s)" % (o["call"], o["call"], ", ".join(params)))
+    return step(kind or "void", "%s(%s)" % (o["call"], ", ".join(["&s_click"] + args))).strip()
+
+
 def generated_glue(click, vendor):
-    """La colle d'un capteur, déduite de `driver.read` et des en-têtes du pilote officiel."""
+    """La colle, déduite de `driver.read`, de `driver.write` et des en-têtes du pilote officiel."""
     known, errors = prototypes(vendor), []
     prefixes = [n[:-len("_cfg_setup")] for n in known if n.endswith("_cfg_setup")]
     if len(prefixes) != 1:
@@ -89,7 +105,7 @@ def generated_glue(click, vendor):
             errors.append("%s_default_cfg demande des réglages : il lui faut sa colle" % p)
         start.append(step(kind, "%s_default_cfg(&s_click)" % p))
     body = []
-    for i, r in enumerate(click["driver"]["read"]):
+    for i, r in enumerate(click["driver"].get("read", [])):
         kind, params = known.get(r["call"], (None, []))
         args, count = r.get("args", []), len(r["gives"])
         head = ", ".join(["&s_click"] + args)
@@ -106,15 +122,46 @@ def generated_glue(click, vendor):
         else:
             errors.append("%s : ne rend pas %d mesure(s) en float : %s(%s)" % (r["call"], count, r["call"], ", ".join(params)))
         body += ["    values[%d] = v%d[%d] * %rf;" % (names.index(n), i, k, float(r.get("scale", 1))) for k, n in enumerate(r["gives"])]
+    cases, orders = [], click["driver"].get("write", [])
+    for o in orders:
+        i = names.index(o["sets"])
+        if "level" in o:
+            whole = takes_integer(known.get(o["level"]["call"], (None, []))[1], o["level"].get("args", []))
+            call = order(known, ctx, o["level"], errors, "(%svalue)" % ("uint32_t)(0.5f + " if whole else ""))
+            cases.append("    case %d: value = value * %rf; %s break;" % (i, float(o["max"]) / 100, call))
+        else:
+            cases.append("    case %d: if (value != 0) { %s } else { %s } break;" % (i, order(known, ctx, o["on"], errors), order(known, ctx, o["off"], errors)))
+    # Tout éteint avant que le PWM ne sorte, et à l'arrêt.
+    # Un réglage raté ne se cache pas derrière l'extinction qui suit : write_value oublie les échecs d'avant.
+    settled = ["    if (mikrosdk_failed()) return false;"] if orders else []
+    off = ["    if (!write_value(%d, 0)) return false;" % names.index(o["sets"]) for o in orders]
+    running = [step(known[p + "_pwm_start"][0], "%s_pwm_start(&s_click)" % p)] if orders and p + "_pwm_start" in known else []
     if errors:
         raise g.Refused(["%s : %s" % (click["id"], e) for e in errors])
+    writes = """static bool write_value(uint32_t entity, float value) {
+    mikrosdk_failed();
+    switch (entity) {
+%s
+    default: return false;
+    }
+    return !mikrosdk_failed();
+}
+
+""" % "\n".join(cases) if orders else ""
+    reads = """static bool read_values(float *values) {
+    mikrosdk_failed();   /* une lecture ratée ne condamne pas la suivante */
+%s
+    return %s!mikrosdk_failed();   /* beaucoup de pilotes officiels ignorent les erreurs du bus */
+}
+
+""" % ("\n".join(body), "".join("__builtin_isfinite(values[%d]) && " % names.index(n) for r in click["driver"]["read"] for n in r["gives"])) if body else ""
     headers = "".join('#include "%s"\n' % h.name for h in sorted(vendor.glob("include/*.h")))
     return """/* Engendré depuis clicks/%s.yaml : ne pas modifier. */
 %s#include "oic_plugin.h"
 
 static %s_t s_click;
 
-static bool start(void) {
+%sstatic bool start(void) {
     %s_cfg_t cfg;
     %s_cfg_setup(&cfg);
     %s_MAP_MIKROBUS(cfg, 1);
@@ -123,22 +170,18 @@ static bool start(void) {
     return !mikrosdk_failed();
 }
 
-static void stop(void) {}
+static void stop(void) {
+%s}
 
-static bool read_values(float *values) {
-    mikrosdk_failed();   /* une lecture ratée ne condamne pas la suivante */
-%s
-    for (int i = 0; i < %d; i++) if (!__builtin_isfinite(values[i])) return false;
-    return !mikrosdk_failed();   /* beaucoup de pilotes officiels ignorent les erreurs du bus */
-}
-
-static const oic_plugin_t PLUGIN = { .kind = OIC_KIND_SENSOR, .start = start, .stop = stop, .read = read_values };
+%sstatic const oic_plugin_t PLUGIN = { .kind = OIC_KIND_SENSOR, .start = start, .stop = stop, .read = %s, .write = %s };
 
 const oic_plugin_t *oic_plugin_entry(const oic_host_t *host) {
     mikrosdk_begin(host);
     return &PLUGIN;
 }
-""" % (click["id"], headers, p, p, p, p.upper(), "\n".join(start), "\n".join(body), len(names))
+""" % (click["id"], headers, p, writes, p, p, p.upper(), "\n".join(start + settled + off + running),
+       "".join("    write_value(%d, 0);\n" % names.index(o["sets"]) for o in orders), reads,
+       "read_values" if reads else "NULL", "write_value" if orders else "NULL")
 
 
 def written(path, text):
@@ -151,17 +194,19 @@ def glue_and_essay(click, vendor, out, own=True):
     """La colle et l'essai : engendrés quand la déclaration suffit (`driver.read`), apportés par la Click sinon.
     `own` faux : sans regarder si une colle existe déjà (index_drivers.py essaie le pilote, pas la Click)."""
     handmade = g.CLICKS / (click["id"] + ".c")
-    if "read" not in click["driver"]:
+    if not {"read", "write"} & set(click["driver"]):
         essay = ESSAYS / handmade.name
         missing = [str(f.name) for f in (handmade, essay, essay.with_suffix(".mutations.sh")) if not f.exists()]
         if missing:
-            raise g.Refused(["%s : sans « driver.read », il faut aussi %s" % (click["id"], ", ".join(missing))])
+            raise g.Refused(["%s : sans « driver.read » ni « driver.write », il faut aussi %s" % (click["id"], ", ".join(missing))])
         return handmade, essay
     if own and handmade.exists():
-        raise g.Refused(["%s : « driver.read » ou %s, pas les deux" % (click["id"], handmade.name)])
+        raise g.Refused(["%s : « driver.read » et « driver.write », ou %s, pas les deux" % (click["id"], handmade.name)])
     folder = Path(out).resolve() / "generated"
     glue = generated_glue(click, vendor)
-    facts = {"ID": '"%s"' % click["id"], "ADDRESS": click["chips"][0].get("address", -1), "COUNT": len(click["provides"]), "PERIOD_S": click["period_s"]}
+    facts = {"ID": '"%s"' % click["id"], "ADDRESS": click["chips"][0].get("address", -1), "COUNT": len(click["provides"]), "PERIOD_S": click.get("period_s", 60),
+             "SPI": int(click["chips"][0].get("bus") == g.BUS_SPI),
+             "ORDERS": ", ".join({g.KIND_SWITCH: "1"}.get(e["kind"], "100" if e["kind"] in g.LEVELS else "0") for e in click["provides"])}
     essay = "".join("#define ESSAY_%s %s\n" % f for f in facts.items()) + '#include "%s"\n' % (ESSAYS / "one_file.c")
     return written(folder / (click["id"] + ".c"), glue), written(folder / (click["id"] + ".essay.c"), essay)
 

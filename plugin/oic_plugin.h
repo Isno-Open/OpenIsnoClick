@@ -11,7 +11,7 @@
 #include "oic_types.h"
 
 /* À augmenter dès que oic_host_t, oic_plugin_t ou oic_image_t change : un firmware refuse un autre contrat. */
-#define OIC_PLUGIN_ABI   2u
+#define OIC_PLUGIN_ABI   3u
 #define OIC_PLUGIN_MAGIC 0x5043494Fu   /* « OICP » */
 #define OIC_CHIP_ESP32S3 9u            /* esp_chip_id_t */
 #define OIC_SIGNATURE_LEN 64           /* ECDSA P-256, r puis s, à la suite de l'image */
@@ -29,16 +29,19 @@ typedef struct {
     void (*pin_input)(oic_pin_t pin);
     bool (*pin_read)(oic_pin_t pin);
     void (*delay_us)(uint32_t us);
+    bool (*pwm)(oic_pin_t pin, uint32_t hz, float duty);   /* duty de 0 à 1 ; hz 0 : arrête, broche basse */
 } oic_host_t;
 
+/* SENSOR : une carte à entités, qui se lisent ou se commandent. */
 typedef enum { OIC_KIND_SENSOR = 1, OIC_KIND_DISPLAY = 2 } oic_plugin_kind_t;
 
 /* Ce que le pilote offre. Les fonctions d'une autre nature que `kind` sont NULL. */
 typedef struct {
     uint32_t kind;
-    bool (*start)(void);              /* reconnaît et règle la puce ; faux : absente, ou une autre */
-    void (*stop)(void);               /* la laisse au repos */
-    bool (*read)(float *values);      /* capteur : dans l'ordre des `provides` de la déclaration */
+    bool (*start)(void);              /* reconnaît et règle la puce, tout éteint ; faux : absente, ou une autre */
+    void (*stop)(void);               /* éteint tout et la laisse au repos */
+    bool (*read)(float *values);      /* une case par entité, dans l'ordre des `provides` ; celles qui se commandent sont laissées */
+    bool (*write)(uint32_t entity, float value);   /* rang dans `provides` ; 0 ou 1, ou 0 à 100. NULL : rien à commander */
     bool (*window)(uint16_t x, uint16_t y, uint16_t w, uint16_t h);   /* écran : la zone à remplir */
     bool (*pixels)(const uint8_t *rgb565_be, size_t len);             /* écran : ses points, ligne par ligne */
     bool (*brightness)(uint8_t percent);                              /* écran : 0 éteint la dalle */

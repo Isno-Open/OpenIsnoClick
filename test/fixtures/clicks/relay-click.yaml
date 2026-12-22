@@ -1,0 +1,25 @@
+# Pour les essais seulement, jamais publiée : deux relais commandés par deux broches, sans bus.
+id: relay-click
+name: Essai relais
+mpn: MIKROE-3
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/relay/lib_relay
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
+  write:
+    - sets: relay_1
+      on: { call: relay_set_state, args: [RELAY_NUM_1, RELAY_STATE_ON] }
+      off: { call: relay_set_state, args: [RELAY_NUM_1, RELAY_STATE_OFF] }
+    - sets: relay_2
+      on: { call: relay_set_state, args: [RELAY_NUM_2, RELAY_STATE_ON] }
+      off: { call: relay_set_state, args: [RELAY_NUM_2, RELAY_STATE_OFF] }
+chips:
+  - { compatible: "essai,relais", bus: pins }
+pins:
+  pwm: { role: relay_1, initial: low }
+  cs: { role: relay_2, initial: low }
+power: { rail: 5v, max_ma: 100 }
+provides:
+  - { name: relay_1, kind: switch, label: { fr: Relais 1, en: Relay 1 } }
+  - { name: relay_2, kind: switch, label: { fr: Relais 2, en: Relay 2 } }

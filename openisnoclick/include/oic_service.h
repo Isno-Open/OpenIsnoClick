@@ -26,7 +26,13 @@ bool oic_choice_ok(const char *choice);
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken);
 /* Dit tout à Home Assistant : à chaque connexion MQTT, et après announce_soon. */
 void oic_service_announce(void);
-/* {"choice","state","id","name","values":[{"label","label_en","value","unit"}]}. À libérer ; NULL sans mémoire. */
+/* Un message MQTT reçu : s'il est un ordre pour la Click (<base>/click/<entité>/set, à quoi le firmware s'abonne), il est
+ * exécuté. Faux : pas pour elle. Ne bloque pas. */
+bool oic_service_message(const char *topic, size_t topic_len, const char *data, size_t len);
+/* Le même ordre, venu de l'interface : `value` comme dans MQTT. Faux : entité inconnue, ou valeur refusée. */
+bool oic_service_order(const char *slug, const char *value);
+/* {"choice","state","id","name","values":[{"label","label_en","value","unit"}]} ; une entité qui se commande a en plus
+ * "order" (son nom, pour oic_service_order) et "kind" (switch, number ou light). À libérer ; NULL sans mémoire. */
 char *oic_service_status_json(void);
 /* {"clicks":[{"id","name"}]} : les Click publiées qui marchent sur cette carte, lues à l'instant. À libérer ; NULL si
  * l'index n'a pas pu être lu. Prend quelques secondes, dans une tâche à elle : la pile de l'appelant ne compte pas. */

@@ -16,8 +16,8 @@
 #define UNKNOWN        "None"        /* pour Home Assistant : pas de valeur */
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
-#define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_SLUG_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
-#define STATUS_MAX     1800
+#define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_ITEM_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
+#define STATUS_MAX     2400
 #define CATALOG_STEP   2048
 #define CATALOG_STACK  8192           /* une poignée de main TLS */
 
@@ -28,11 +28,11 @@ static const char *const STATE_NAME[] = {
 };
 
 static const oic_service_host_t *s_host;
-/* Les mesures de la Click s_id et le réglage, sous s_mux : écrits et lus par des tâches différentes. */
+/* Les entités de la mise en marche s_run (oic_info ; 0 : aucune) et le réglage, sous s_mux : écrits et lus par des tâches différentes. */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static oic_measure_t s_measures[MEASURES_MAX];
 static int s_count;
-static char s_id[OIC_ID_MAX];
+static uint32_t s_run;
 static char s_choice[OIC_ID_MAX] = OIC_NONE;
 static bool s_place_taken;
 
@@ -50,7 +50,7 @@ static int measures(oic_measure_t out[MEASURES_MAX]) {
 }
 
 static oic_measure_t measure(const oic_entity_t *e, float value) {
-    oic_measure_t m = { .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
+    oic_measure_t m = { .kind = e->kind, .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
     oic_slug(e->name, m.slug, sizeof m.slug);
     strlcpy(m.label, e->label_fr, sizeof m.label);
     strlcpy(m.label_en, e->label_en, sizeof m.label_en);
@@ -59,9 +59,9 @@ static oic_measure_t measure(const oic_entity_t *e, float value) {
     strlcpy(m.state_class, e->state_class, sizeof m.state_class);
     return m;
 }
-/* Une autre Click : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
+/* Une mise en marche : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
  * pour parties, et Home Assistant oublierait leurs réglages. */
-static void adopt(const oic_click_t *click) {
+static void adopt(const oic_click_t *click, uint32_t run) {
     oic_measure_t *all = malloc(sizeof(oic_measure_t[MEASURES_MAX]));
     if (!all) return;   /* la prochaine mesure réessaiera */
     const int n = click->entity_count < MEASURES_MAX ? (int)click->entity_count : MEASURES_MAX;
@@ -69,13 +69,15 @@ static void adopt(const oic_click_t *click) {
     portENTER_CRITICAL(&s_mux);
     memcpy(s_measures, all, sizeof(oic_measure_t[n]));
     s_count = n;
-    strlcpy(s_id, click->id, sizeof s_id);
+    s_run = run;
     portEXIT_CRITICAL(&s_mux);
     free(all);
 }
 
 static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) {
-    if (strcmp(s_id, click->id) != 0) adopt(click);   /* seule cette tâche change s_id pendant qu'une Click tourne */
+    oic_info_t info;
+    /* Seule cette tâche change s_run pendant qu'une Click tourne. Une autre version du pilote est une autre mise en marche. */
+    if (oic_info(&info) && info.run != s_run) adopt(click, info.run);
     const oic_measure_t m = measure(e, value);
     int i = 0;
     portENTER_CRITICAL(&s_mux);
@@ -92,14 +94,27 @@ static void on_value(const oic_click_t *click, const oic_entity_t *e, float valu
     oic_value_text(&m, text, sizeof text);
     s_host->publish(topic, text);
 }
-static void on_change(void) {
-    if (oic_state() == OIC_STATE_FETCHING) {   /* une autre version du pilote peut déclarer d'autres mesures */
-        portENTER_CRITICAL(&s_mux);
-        s_id[0] = 0;
-        portEXIT_CRITICAL(&s_mux);
-    }
-    s_host->announce_soon();
+static bool order(const char *slug, const char *data, size_t len) {
+    int i = 0;
+    uint32_t kind = OIC_KIND_NUMBER;
+    float value;
+    portENTER_CRITICAL(&s_mux);
+    while (i < s_count && strcmp(s_measures[i].slug, slug) != 0) i++;
+    if (i < s_count) kind = s_measures[i].kind;
+    const bool known = i < s_count;
+    const uint32_t run = s_run;
+    portEXIT_CRITICAL(&s_mux);
+    return known && oic_ha_order_value(kind, data, len, &value) && oic_order(run, (uint32_t)i, value);
 }
+bool oic_service_order(const char *slug, const char *value) { return order(slug, value, strlen(value)); }
+bool oic_service_message(const char *topic, size_t topic_len, const char *data, size_t len) {
+    oic_box_t box;
+    char slug[OIC_SLUG_MAX];
+    if (!s_host || !s_host->box(&box) || !oic_ha_order_slug(&box, topic, topic_len, slug, sizeof slug)) return false;
+    if (!order(slug, data, len)) ESP_LOGW(TAG, "ordre refusé : %s", slug);
+    return true;
+}
+static void on_change(void) { s_host->announce_soon(); }
 
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken) {
     static oic_host_calls_t calls = { .on_value = on_value, .on_change = on_change };
@@ -110,7 +125,7 @@ void oic_service_apply(const oic_service_host_t *host, const char *choice, bool 
     calls.get = host->get;
     portENTER_CRITICAL(&s_mux);
     s_count = 0;
-    s_id[0] = 0;
+    s_run = 0;
     strlcpy(s_choice, choice, sizeof s_choice);
     s_place_taken = place_taken;
     portEXIT_CRITICAL(&s_mux);
@@ -123,12 +138,14 @@ void oic_service_apply(const oic_service_host_t *host, const char *choice, bool 
 
 /* Ce que Home Assistant connaît déjà. */
 static void announced_load(char *list) {
+    char stored[ANNOUNCED_MAX] = "";
     nvs_handle_t h;
-    size_t n = ANNOUNCED_MAX;
+    size_t n = sizeof stored;
     list[0] = 0;
     if (nvs_open(s_host->nvs_namespace, NVS_READONLY, &h) != ESP_OK) return;
-    if (nvs_get_str(h, NVS_ANNOUNCED, list, &n) != ESP_OK) list[0] = 0;
+    if (nvs_get_str(h, NVS_ANNOUNCED, stored, &n) != ESP_OK) stored[0] = 0;
     nvs_close(h);
+    oic_list_upgrade(stored, list, ANNOUNCED_MAX);
 }
 static void announced_save(const char *list) {
     nvs_handle_t h;
@@ -143,7 +160,7 @@ typedef struct {
     oic_box_t box;
     oic_info_t info;
     oic_measure_t m[MEASURES_MAX];
-    char topic[OIC_TOPIC_MAX], config[OIC_CONFIG_MAX], text[OIC_TEXT_MAX], slug[OIC_SLUG_MAX], before[ANNOUNCED_MAX], after[ANNOUNCED_MAX];
+    char topic[OIC_TOPIC_MAX], config[OIC_CONFIG_MAX], text[OIC_TEXT_MAX], item[OIC_ITEM_MAX], before[ANNOUNCED_MAX], after[ANNOUNCED_MAX];
 } announce_t;
 
 void oic_service_announce(void) {
@@ -156,17 +173,23 @@ void oic_service_announce(void) {
      * la Click, ou si une AUTRE est branchée. Débranchée, elle devient indisponible. */
     const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE);
     for (int i = 0; running && i < n; i++) {
-        if (!oic_ha_config_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)
+        if (!oic_ha_config_topic(&a->box, oic_ha_component(a->m[i].kind), a->m[i].slug, a->topic, sizeof a->topic)
             || !oic_ha_config(&a->box, a->info.name, a->info.mpn, &a->m[i], a->config, sizeof a->config)
-            || !oic_list_add(a->after, sizeof a->after, a->m[i].slug)) continue;
+            || !oic_item(a->m[i].kind, a->m[i].slug, a->item, sizeof a->item) || !oic_list_add(a->after, sizeof a->after, a->item)) continue;
         s_host->publish(a->topic, a->config);
     }
     if (running || removed) {
-        for (const char *at = a->before; oic_list_next(&at, a->slug, sizeof a->slug);) {
-            if (oic_list_has(a->after, a->slug)) continue;
-            const bool gone = oic_ha_config_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
-                              && oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "");
-            if (!gone) oic_list_add(a->after, sizeof a->after, a->slug);   /* à refaire */
+        for (const char *at = a->before; oic_list_next(&at, a->item, sizeof a->item);) {
+            if (oic_list_has(a->after, a->item)) continue;
+            char split[OIC_ITEM_MAX];
+            strcpy(split, a->item);
+            const char *slug = oic_item_split(split);
+            if (!slug) continue;
+            bool kept = false;   /* le même nom, d'une autre nature : sa valeur sert encore, seule l'ancienne annonce part */
+            for (int i = 0; running && i < n; i++) kept = kept || strcmp(a->m[i].slug, slug) == 0;
+            const bool gone = oic_ha_config_topic(&a->box, split, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
+                              && (kept || (oic_ha_topic(&a->box, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")));
+            if (!gone) oic_list_add(a->after, sizeof a->after, a->item);   /* à refaire */
         }
         if (strcmp(a->before, a->after) != 0) announced_save(a->after);
     }
@@ -205,6 +228,10 @@ char *oic_service_status_json(void) {
         oic_json_field(&j, "label_en", m[i].label_en);
         oic_json_field(&j, "value", text);
         oic_json_field(&j, "unit", m[i].unit);
+        if (oic_takes_orders(m[i].kind)) {
+            oic_json_field(&j, "order", m[i].slug);
+            oic_json_field(&j, "kind", oic_ha_component(m[i].kind));
+        }
         oic_json_raw(&j, "}");
     }
     oic_json_raw(&j, "]}");

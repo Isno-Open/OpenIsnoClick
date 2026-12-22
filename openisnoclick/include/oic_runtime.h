@@ -20,7 +20,8 @@ typedef enum {
 } oic_state_t;
 
 /* À la place d'un id : reconnaître la Click branchée, par sa signature (registre d'identité), en lecture seule.
- * Jamais devinée par son adresse. Une Click sans signature n'est pas reconnue : elle se choisit. */
+ * Jamais devinée par son adresse. Une Click sans signature n'est pas reconnue : elle se choisit. C'est toujours le cas
+ * d'une Click qui commande quelque chose (relais, lumière). */
 #define OIC_AUTO "auto"
 
 /* Télécharge `url` en HTTPS, redirections suivies, et donne chaque morceau à `sink`, qui rend faux pour arrêter.
@@ -34,7 +35,7 @@ bool oic_https_get(const char *url, oic_sink_t sink, void *sink_ctx);
 
 typedef struct {
     oic_get_t get;
-    /* Une mesure vient d'être lue, ou n'est plus disponible (value = NAN). Appelée par la tâche de lecture : ne pas y
+    /* Une mesure vient d'être lue, un ordre d'être exécuté, ou l'entité n'est plus disponible (value = NAN). Appelée par la tâche de lecture : ne pas y
      * bloquer, ne pas y appeler oic_start ni oic_stop. */
     void (*on_value)(const oic_click_t *click, const oic_entity_t *entity, float value);
     /* L'état ou la Click a changé. Mêmes règles. */
@@ -49,9 +50,15 @@ void oic_stop(void);
 /* Le réseau est là : une recherche en attente reprend aussitôt. */
 void oic_network_ready(void);
 
+/* Commande l'entité de ce rang, dans la mise en marche `run` (oic_info) : un ordre préparé pour une autre est refusé. 0 ou 1 pour une marche-arrêt, 0 à 100 pour un niveau. Rend tout de suite ; le résultat
+ * arrive par on_value. Le dernier ordre donné l'emporte. Faux : cette mise en marche est finie. */
+bool oic_order(uint32_t run, uint32_t entity, float value);
 oic_state_t oic_state(void);
 /* Une copie de la déclaration de la Click en marche, sans ses entités ; faux s'il n'y en a pas. */
-typedef struct { char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24]; } oic_info_t;
+typedef struct {
+    char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24];
+    uint32_t run;   /* change à chaque mise en marche, donc avec la Click ou la version de son pilote ; jamais 0 */
+} oic_info_t;
 bool oic_info(oic_info_t *out);
 
 /* Les Click publiées qui marchent sur cette carte, lues dans l'index à l'instant. Faux : index illisible. */
