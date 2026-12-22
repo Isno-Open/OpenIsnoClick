@@ -380,7 +380,7 @@ static void task(void *arg) {
     load();
     while (!s.stopping) {
         if (s.state != OIC_STATE_RUNNING) search();
-        else update();
+        else { obey(); update(); }   /* l'ordre d'abord : une mise à jour oublierait ceux qui attendent */
         if (s.started) { s.started = false; fails = 0; read_at = 0; }
         if (s.state == OIC_STATE_RUNNING) obey();
         const int64_t period_us = s.state != OIC_STATE_RUNNING ? 0 : s.plugin->read ? s.click->period_s * 1000000ll : PRESENCE_MS * 1000ll;
