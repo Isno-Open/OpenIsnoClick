@@ -255,6 +255,10 @@ class Drawing(Screens):
             view = self.show(item, size=(24, 24))
             p.play(view, {"items": [item]}, {"radio.868.rssi": [-110, -10] * 10, "room.opening": [1, 2, 3], "room.state": "idle"})
             self.assertEqual({len([1 for i, _ in self.lit(view.render(), GREEN) if i == x]) for x in range(1, 20)}, {11})
+        odd = {**self.GRAPH, "span_s": 21}   # 1050 ms par point : pas un multiple du rythme de l'autre liste
+        view = self.show(odd, size=(24, 24))
+        p.play(view, {"items": [odd]}, {"radio.868.rssi": [-110, -10], "room.opening": [1, 2]})
+        self.assertEqual([len([1 for i, _ in self.lit(view.render(), GREEN) if i == x]) for x in (17, 18, 19)], [0, 1, 11])
         self.assertEqual(p.value_errors({"room.state": "idle", "room.alarm": "on", "room.opening": [1, None], "room.seen": "14:32"}, self.entities), [])
         for name, value in (("room.state", "nonexistent"), ("room.alarm", "yes"), ("room.opening", "many"), ("room.seen", 3), ("room.nothing", 1)):
             self.assertEqual(len(p.value_errors({name: value}, self.entities)), 1, name)

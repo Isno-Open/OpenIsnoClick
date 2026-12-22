@@ -118,10 +118,11 @@ def play(view, screen, values):
     def at(k, now):
         if k not in period:
             return values[k]
-        rank = len(values[k]) - 1 - (end - now) // period[k]
+        last = end // period[k]   # la courbe prend sa dernière colonne ici, et la dernière valeur avec
+        rank = len(values[k]) - 1 - max(last - -(-now // period[k]), 0)
         return values[k][rank] if rank >= 0 else None
 
-    for now in range(0, end + 1, min(period.values(), default=TICK_MS)):
+    for now in sorted({end}.union(*(range(0, end + 1, ms) for ms in period.values()))):
         view.update({k: at(k, now) for k in values}, now)
 
 
