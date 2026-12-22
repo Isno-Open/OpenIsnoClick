@@ -193,6 +193,12 @@ def load_click(path, voc):
         errors.append("une Click fournit des mesures (« provides ») ou un écran (« display »), l'un des deux")
     if ("provides" in click) != ("period_s" in click):
         errors.append("« period_s » va avec « provides » : le rythme de lecture des mesures")
+    if "read" in click["driver"]:
+        given = [n for r in click["driver"]["read"] for n in r["gives"]]
+        if sorted(given) != sorted(e["name"] for e in click.get("provides", [])):
+            errors.append("« driver.read » doit rendre chaque mesure de « provides », une fois")
+        if chip["bus"] not in (BUS_I2C, BUS_SPI):
+            errors.append("%s : pas encore de pilote sur ce bus" % chip["compatible"])
     if errors:
         raise Refused(["%s : %s" % (path, m) for m in errors])
     return click

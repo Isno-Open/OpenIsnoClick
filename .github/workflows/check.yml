@@ -16,6 +16,8 @@ jobs:
       - run: test/mutations.sh
       - name: Les pilotes sur le poste, avec le code de MikroE et une puce simulée
         run: test/plugin/run.sh
+      - name: Ce que l'essai commun refuse
+        run: python3 test/plugin/test_one_file.py
   build:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1
@@ -56,11 +58,21 @@ jobs:
             /tmp/emulator/vendor/*/LICENSE*
           if-no-files-found: error
 
+  # Le verdict, en une ligne au bas de la PR : le seul contrôle à regarder, et celui qu'exige la fusion.
+  verdict:
+    name: Fusion OK
+    if: always()
+    needs: [check, build, drivers]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: echo "::error::un contrôle a échoué, voir ci-dessus"; exit 1
+
   # Après une fusion, et seulement là : signer et publier. La clef n'existe que dans l'environnement « publish »,
   # réservé à main ; une PR ne peut pas la lire. Rien n'est compilé ici : la clef ne côtoie pas le code repris.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, build, drivers]
+    needs: verdict
     runs-on: ubuntu-latest
     environment: publish
     permissions:

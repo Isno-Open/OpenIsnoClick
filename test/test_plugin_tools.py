@@ -32,7 +32,7 @@ class Tools(unittest.TestCase):
         subprocess.run(["openssl", "pkey", "-in", str(self.key), "-pubout", "-out", str(self.pub)], check=True)
         old, catalog.PUBLIC_KEY = catalog.PUBLIC_KEY, self.pub
         self.addCleanup(setattr, catalog, "PUBLIC_KEY", old)
-        self.clicks = [c for c in g.load_clicks(g.vocabulary()) if "driver" in c]
+        self.clicks = g.load_clicks(g.vocabulary())
         for c in self.clicks:
             (self.dir / (c["id"] + ".oicp")).write_bytes(image(c))
 

@@ -1,38 +1,35 @@
 # Ajouter une Click
 
-Une PR par Click. Elle n'ajoute que les fichiers de cette Click ; les scripts et la CI la trouvent seuls. *Pull requests in English are welcome.*
+**Un fichier, une PR.** *Pull requests in English are welcome.*
 
-## Les fichiers
+1. Ajoutez `clicks/<nom>-click.yaml`, sur le modèle ci-dessous.
+2. Ouvrez la PR. La CI vérifie la déclaration, engendre le code, compile le pilote officiel de MikroE et l'essaie, sur PC puis dans l'émulateur de l'ESP32-S3.
+3. Le contrôle **Fusion OK** est vert : on fusionne, et le pilote est signé et publié tout seul.
 
-| Fichier | Contenu |
-|---|---|
-| `clicks/<id>.yaml` | la déclaration : puce, bus, broches, alimentation, mesures, pilote officiel et son commit |
-| `clicks/<id>.c` | la colle : ce qui relie le pilote officiel de MikroE à notre contrat (`plugin/oic_plugin.h`) |
-| `test/plugin/<id>.c` | l'essai, avec une puce simulée d'après sa fiche technique |
-| `test/plugin/<id>.mutations.sh` | des erreurs mises exprès dans le pilote, que l'essai doit voir |
-
-`<id>` finit par `-click`. L'émulateur lance l'essai deux fois : il remet sa puce simulée à zéro au début. Modèles à suivre : `ambient6-click` pour un capteur I2C, `oled-c-click` pour un écran SPI.
-
-## Le pilote
-
-On reprend le pilote officiel de [mikrosdk_click_v2](https://github.com/MikroElektronika/mikrosdk_click_v2), **sans le modifier ni le recopier** : `driver` donne son dossier et son commit exact. Ce qui lui manque s'écrit dans la colle. Relisez-le contre la fiche de la puce : celui de l'Ambient 6 donnait 14 % de moins que la note du fabricant.
-
-La passerelle (`plugin/mikrosdk/`) fournit l'I2C, le SPI, les broches et les attentes, pas encore l'UART ni les entrées analogiques. Une seule puce par Click pour l'instant.
-
-`tested_on` nomme la vraie carte où le pilote a été essayé. Sans essai réel, on ne le met pas, et la publication l'écrit.
-
-## Vérifier chez soi
-
-```bash
-python3 tools/gen_click.py check     # la déclaration
-test/plugin/run.sh                   # l'essai et ses mutations (compilateur C du poste)
-docker run --rm -v "$PWD:/w" -w /w espressif/idf:v6.1 test/emulator/run.sh /tmp/emulator   # le pilote compilé, dans l'émulateur
+```yaml
+id: exemple-click                # le nom du fichier
+name: Exemple Click
+mpn: MIKROE-0000
+driver:                          # le pilote officiel, à un commit exact de mikrosdk_click_v2
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/exemple/lib_exemple
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
+  read:                          # ses fonctions à appeler, et les mesures qu'elles rendent, dans l'ordre
+    - { call: exemple_get_data, gives: [temperature, humidity] }
+chips:
+  - { compatible: "fabricant,puce", bus: i2c, address: 0x44 }
+power: { rail: 3v3, max_ma: 5 }  # d'après la fiche de la puce
+period_s: 60
+provides:
+  - { name: temperature, kind: number, class: temperature, precision: 1, label: { fr: Température, en: Temperature } }
+  - { name: humidity, kind: number, class: humidity, precision: 0, label: { fr: Humidité, en: Humidity } }
 ```
 
-## Ensuite
+Selon le pilote, `read` prend aussi `args` (les paramètres entre le contexte et les résultats) et `scale` (pour passer à l'unité imposée, comme les hPa pour une pression).
 
-1. La CI vérifie la déclaration, lance l'essai et ses mutations, compile le pilote pour l'ESP32-S3 et relance l'essai dans l'émulateur.
-2. Quelqu'un du projet relit la PR et la fusionne.
-3. La CI de `main` recompile, signe et publie le pilote. Un binaire apporté dans une PR n'est jamais publié.
+**Ce que la CI ne voit pas** : elle n'a pas la carte. Elle vérifie que le pilote parle à la bonne adresse, se tait quand la carte manque et ne bloque rien, pas que la mesure est juste. Après un essai réel, ajoutez `tested_on: "votre carte"` ; sans lui, la publication écrit « pas encore essayé sur une vraie carte ».
 
-Pour mettre à jour un pilote, changez `commit` **et** montez `version` : la CI refuse une image qui change sans changer de numéro.
+**Mettre à jour un pilote** : changez `commit` et montez `version`.
+
+**Cas particuliers** : un écran, ou un capteur dont le pilote officiel ne suffit pas, apporte sa propre colle `clicks/<id>.c`, avec `test/plugin/<id>.c` et `test/plugin/<id>.mutations.sh`. Modèles : `oled-c-click` et `ambient6-click`. L'UART, l'analogique et les Click à plusieurs puces ne sont pas encore pris en charge.

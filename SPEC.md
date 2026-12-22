@@ -110,6 +110,7 @@ items:
 
 - **On prend les pilotes officiels de MikroE** (décision d'Olivier, 22/12), non modifiés, à un commit précis donné par la déclaration (`driver`). Le 22/12, leur dépôt compte 2036 pilotes, qui passent tous par une centaine de fonctions de mikroSDK ; notre passerelle en fournit l'I2C, le SPI, les broches et les attentes. Elle retient aussi les erreurs du bus, que beaucoup de ces pilotes ignorent.
 - **On relit quand même chaque pilote contre la fiche de la puce.** Celui de l'Ambient 6 part d'une ancienne résolution (14 % de moins que la note Vishay de 2025) et ne règle pas sa sensibilité : notre colle lit ses pas bruts et fait le calcul.
+- **Une Click = un fichier YAML** (décision d'Olivier, 22/12) : `driver.read` nomme les fonctions officielles à appeler, la colle et l'essai sont engendrés, et la CI rend un seul verdict, « Fusion OK ». Mesuré le 22/12 sur les 357 pilotes officiels I2C ou SPI qui rendent des mesures sans autre réglage : 114 lisent ainsi une puce simulée, 55 de plus compilent mais refusent ses réponses. Une colle écrite à la main reste possible (écrans, Ambient 6).
 - On écrit un pilote seulement s'il n'existe nulle part (l'écran SSD1351, déjà écrit dans OpenProfalux, qui déménage ici).
 - Chaque pilote déclare ses entités **avec lui**, une seule fois ; découverte HA, écran, journal et interface en sont tirés.
 

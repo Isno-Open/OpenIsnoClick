@@ -1,0 +1,19 @@
+# Pour les essais seulement, jamais publiée : un pilote officiel qui rend chaque mesure par une fonction, sans dire ses échecs.
+id: floats-click
+name: Essai sans code d'erreur
+mpn: MIKROE-2
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/temphum13/lib_temphum13
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
+  read:
+    - { call: temphum13_get_temperature, gives: [temperature] }
+    - { call: temphum13_get_humidity, gives: [humidity] }
+chips:
+  - { compatible: "essai,essai", bus: i2c, address: 0x40 }
+power: { rail: 3v3, max_ma: 5 }
+period_s: 60
+provides:
+  - { name: temperature, kind: number, class: temperature, precision: 1, label: { fr: Température, en: Temperature } }
+  - { name: humidity, kind: number, class: humidity, precision: 0, label: { fr: Humidité, en: Humidity } }

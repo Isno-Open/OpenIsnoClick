@@ -35,8 +35,6 @@ def collect(folder):
     """Une entrée par Click pilotée, relue dans l'image et recoupée avec la déclaration."""
     entries = []
     for click in g.load_clicks(g.vocabulary()):
-        if "driver" not in click:
-            continue
         image = (Path(folder) / (click["id"] + ".oicp")).read_bytes()
         head, driver = build_plugin.read_head(image), click["driver"]
         if (head["id"], head["version"], head["size"]) != (click["id"], driver["version"], len(image)):
