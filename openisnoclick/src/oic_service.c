@@ -13,6 +13,7 @@
 
 #define ONLINE         "online"
 #define OFFLINE        "offline"
+#define UNKNOWN        "None"        /* pour Home Assistant : pas de valeur */
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
 #define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_SLUG_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
@@ -166,8 +167,9 @@ void oic_service_announce(void) {
     if ((running || a->before[0]) && oic_ha_topic(&a->box, NULL, a->topic, sizeof a->topic))
         s_host->publish(a->topic, removed ? "" : running ? ONLINE : OFFLINE);
     for (int i = 0; running && i < n; i++) {
-        if (isnan(a->m[i].value) || !oic_ha_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)) continue;
-        oic_value_text(&a->m[i], a->text, sizeof a->text);
+        if (!oic_ha_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)) continue;
+        if (isnan(a->m[i].value)) strcpy(a->text, UNKNOWN);   /* l'ancienne valeur, retenue par le broker, ne vaut plus */
+        else oic_value_text(&a->m[i], a->text, sizeof a->text);
         s_host->publish(a->topic, a->text);
     }
     free(a);
