@@ -19,6 +19,7 @@ import sign_plugin  # noqa: E402
 
 FORMAT = 1
 NOTHING_NEW = 3
+SIGNED_FIELDS = ("file", "size", "sha256")   # ajoutés à la signature, qui change à chaque fois
 PUBLIC_KEY = g.ROOT / "plugin" / "signing_key.pub.pem"
 
 
@@ -34,15 +35,14 @@ def collect(folder):
     """Une entrée par Click pilotée, relue dans l'image et recoupée avec la déclaration."""
     entries = []
     for click in g.load_clicks(g.vocabulary()):
-        if "driver" not in click:
-            continue
         image = (Path(folder) / (click["id"] + ".oicp")).read_bytes()
         head, driver = build_plugin.read_head(image), click["driver"]
         if (head["id"], head["version"], head["size"]) != (click["id"], driver["version"], len(image)):
             raise g.Refused(["%s : l'image ne correspond pas à la déclaration" % click["id"]])
         entries.append({"id": click["id"], "name": click["name"], "mpn": click["mpn"], "version": driver["version"],
                         "abi": head["abi"], "chip": head["chip"], "image_sha256": digest(image),
-                        "source": {k: driver[k] for k in ("repo", "path", "commit")}})
+                        "source": {k: driver[k] for k in ("repo", "path", "commit")},
+                        **({"tested_on": click["tested_on"]} if "tested_on" in click else {})})
     return entries
 
 
@@ -68,8 +68,8 @@ def load(path):
 def make(key, folder, out, published):
     entries = collect(folder)
     against_published(entries, published)
-    known = {(d["id"], d["version"]) for d in published.get("drivers", [])}
-    if {(e["id"], e["version"]) for e in entries} == known:
+    # Tout ce que dit la déclaration compte : un essai réel noté plus tard se publie sans monter la version.
+    if entries == [{k: v for k, v in d.items() if k not in SIGNED_FIELDS} for d in published.get("drivers", [])]:
         return NOTHING_NEW
     Path(out).mkdir(parents=True, exist_ok=True)
     for e in entries:

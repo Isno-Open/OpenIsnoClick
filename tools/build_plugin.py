@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Construit le pilote d'une Click : sa colle, la passerelle mikroSDK, et le pilote officiel pris à sa source.
 
+    python3 tools/build_plugin.py list                           # les Click qui ont un pilote
     python3 tools/build_plugin.py fetch <click-id> <dossier>     # le pilote officiel, au commit déclaré
+    python3 tools/build_plugin.py files <click-id> <dossier>     # trois lignes : pilote officiel, colle, essai
     python3 tools/build_plugin.py build <click-id> <dossier>     # <dossier>/<click-id>.oicp (pas encore signé)
 
 `build` veut le compilateur de l'ESP32-S3 (xtensa-esp32s3-elf-gcc), celui de l'image ESP-IDF de la CI. Le résultat
@@ -18,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_click as g  # noqa: E402
 
 PLUGIN = g.ROOT / "plugin"
+ESSAYS = g.ROOT / "test" / "plugin"
 TOOL = "xtensa-esp32s3-elf-"
 IMAGE_FIELDS = ("magic", "abi", "chip", "size", "entry", "ram_src", "ram_addr", "ram_init", "ram_total")
 IMAGE_HEAD = "<%dI32s16s" % len(IMAGE_FIELDS)
@@ -32,8 +35,8 @@ def run(*cmd, **kw):
 
 def declared(click_id):
     click = next((c for c in g.load_clicks(g.vocabulary()) if c["id"] == click_id), None)
-    if click is None or "driver" not in click:
-        raise g.Refused(["%s : pas de pilote déclaré" % click_id])
+    if click is None:
+        raise g.Refused(["%s : pas de Click de ce nom" % click_id])
     return click
 
 
@@ -45,7 +48,7 @@ def fetch(click, out):
         repo.mkdir(parents=True, exist_ok=True)
         run("git", "init", "-q", repo)
         run("git", "-C", repo, "remote", "add", "origin", "https://github.com/%s.git" % d["repo"])
-        run("git", "-C", repo, "sparse-checkout", "set", "--no-cone", "/LICENSE*", "/%s/" % d["path"])
+    run("git", "-C", repo, "sparse-checkout", "set", "--no-cone", "/LICENSE*", "/%s/" % d["path"])
     if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", d["commit"]], stderr=subprocess.DEVNULL).returncode:
         run("git", "-C", repo, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", d["commit"])
     run("git", "-C", repo, "checkout", "-q", "--force", d["commit"])
@@ -56,10 +59,114 @@ def fetch(click, out):
     return path
 
 
-def sources(click, vendor):
-    glue = g.CLICKS / (click["id"] + ".c")
-    if not glue.exists():
-        raise g.Refused(["%s : %s manque" % (click["id"], glue.name)])
+def prototypes(vendor):
+    """Les fonctions que le pilote officiel déclare : nom -> (type rendu, [types des paramètres])."""
+    text = "\n".join(h.read_text(encoding="utf-8", errors="replace") for h in sorted(vendor.glob("include/*.h")))
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    found = {}
+    for kind, name, params in re.findall(r"^[ \t]*(\w+)[ \t]+(\w+)\s*\(([^;{}()]*)\)\s*;", text, re.M):
+        found[name] = (kind, [re.sub(r"\s*\w+$", "", re.sub(r"\s+", " ", p).strip()).replace(" *", "*") for p in params.split(",")])
+    return found
+
+
+def step(kind, call):
+    """Un appel dont l'échec se voit : une fonction qui rend un code d'erreur le rend non nul."""
+    return "    %s;" % call if kind == "void" else "    if (%s != 0) return false;" % call
+
+
+def generated_glue(click, vendor):
+    """La colle d'un capteur, déduite de `driver.read` et des en-têtes du pilote officiel."""
+    known, errors = prototypes(vendor), []
+    prefixes = [n[:-len("_cfg_setup")] for n in known if n.endswith("_cfg_setup")]
+    if len(prefixes) != 1:
+        raise g.Refused(["%s : pilote officiel d'une forme inattendue, il lui faut sa colle (clicks/%s.c)" % (click["id"], click["id"])])
+    p = prefixes[0]
+    ctx, names = p + "_t*", [e["name"] for e in click["provides"]]
+    start = [step(known.get(p + "_init", ("void",))[0], "%s_init(&s_click, &cfg)" % p)]
+    if p + "_default_cfg" in known:
+        kind, params = known[p + "_default_cfg"]
+        if params != [ctx]:
+            errors.append("%s_default_cfg demande des réglages : il lui faut sa colle" % p)
+        start.append(step(kind, "%s_default_cfg(&s_click)" % p))
+    body = []
+    for i, r in enumerate(click["driver"]["read"]):
+        kind, params = known.get(r["call"], (None, []))
+        args, count = r.get("args", []), len(r["gives"])
+        head = ", ".join(["&s_click"] + args)
+        middle = params[1:1 + len(args)]
+        if kind is None:
+            errors.append("%s : fonction absente du pilote officiel" % r["call"])
+        elif params[:1] != [ctx] or len(middle) != len(args) or any("*" in m for m in middle):
+            errors.append("%s : « args » ne correspond pas à %s(%s)" % (r["call"], r["call"], ", ".join(params)))
+        elif kind == "float" and count == 1 and len(params) == 1 + len(args):
+            body += ["    float v%d[1] = { %s(%s) };" % (i, r["call"], head)]
+        elif params[1 + len(args):] == ["float*"] * count:
+            outs = "".join(", &v%d[%d]" % (i, k) for k in range(count))
+            body += ["    float v%d[%d] = { 0 };" % (i, count), step(kind, "%s(%s%s)" % (r["call"], head, outs))]
+        else:
+            errors.append("%s : ne rend pas %d mesure(s) en float : %s(%s)" % (r["call"], count, r["call"], ", ".join(params)))
+        body += ["    values[%d] = v%d[%d] * %rf;" % (names.index(n), i, k, float(r.get("scale", 1))) for k, n in enumerate(r["gives"])]
+    if errors:
+        raise g.Refused(["%s : %s" % (click["id"], e) for e in errors])
+    headers = "".join('#include "%s"\n' % h.name for h in sorted(vendor.glob("include/*.h")))
+    return """/* Engendré depuis clicks/%s.yaml : ne pas modifier. */
+%s#include "oic_plugin.h"
+
+static %s_t s_click;
+
+static bool start(void) {
+    %s_cfg_t cfg;
+    %s_cfg_setup(&cfg);
+    %s_MAP_MIKROBUS(cfg, 1);
+    mikrosdk_failed();   /* un échec d'avant ne compte pas */
+%s
+    return !mikrosdk_failed();
+}
+
+static void stop(void) {}
+
+static bool read_values(float *values) {
+    mikrosdk_failed();   /* une lecture ratée ne condamne pas la suivante */
+%s
+    for (int i = 0; i < %d; i++) if (!__builtin_isfinite(values[i])) return false;
+    return !mikrosdk_failed();   /* beaucoup de pilotes officiels ignorent les erreurs du bus */
+}
+
+static const oic_plugin_t PLUGIN = { .kind = OIC_KIND_SENSOR, .start = start, .stop = stop, .read = read_values };
+
+const oic_plugin_t *oic_plugin_entry(const oic_host_t *host) {
+    mikrosdk_begin(host);
+    return &PLUGIN;
+}
+""" % (click["id"], headers, p, p, p, p.upper(), "\n".join(start), "\n".join(body), len(names))
+
+
+def written(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def glue_and_essay(click, vendor, out):
+    """La colle et l'essai : engendrés quand la déclaration suffit (`driver.read`), apportés par la Click sinon."""
+    own = g.CLICKS / (click["id"] + ".c")
+    if "read" not in click["driver"]:
+        essay = ESSAYS / own.name
+        missing = [str(f.name) for f in (own, essay, essay.with_suffix(".mutations.sh")) if not f.exists()]
+        if missing:
+            raise g.Refused(["%s : sans « driver.read », il faut aussi %s" % (click["id"], ", ".join(missing))])
+        return own, essay
+    if own.exists():
+        raise g.Refused(["%s : « driver.read » ou %s, pas les deux" % (click["id"], own.name)])
+    folder = Path(out).resolve() / "generated"
+    glue = generated_glue(click, vendor)
+    facts = {"ID": '"%s"' % click["id"], "ADDRESS": click["chips"][0].get("address", -1), "COUNT": len(click["provides"]), "PERIOD_S": click["period_s"]}
+    essay = "".join("#define ESSAY_%s %s\n" % f for f in facts.items()) + '#include "%s"\n' % (ESSAYS / "one_file.c")
+    return written(folder / (click["id"] + ".c"), glue), written(folder / (click["id"] + ".essay.c"), essay)
+
+
+def sources(click, vendor, out):
+    glue, _ = glue_and_essay(click, vendor, out)
     return [glue, PLUGIN / "mikrosdk" / "mikrosdk.c"], sorted(vendor.glob("src/*.c"))
 
 
@@ -77,7 +184,7 @@ def read_head(image):
 def build(click, out):
     out = Path(out)
     vendor = fetch(click, out)
-    ours, theirs = sources(click, vendor)
+    ours, theirs = sources(click, vendor, out)
     obj = out / click["id"]
     shutil.rmtree(obj, ignore_errors=True)
     obj.mkdir(parents=True)
@@ -101,13 +208,29 @@ def build(click, out):
     return image
 
 
+def driven():
+    return [c["id"] for c in g.load_clicks(g.vocabulary())]
+
+
 def main(argv):
-    if len(argv) != 3 or argv[0] not in ("fetch", "build"):
+    if argv == ["list"]:
+        try:
+            print("\n".join(driven()))
+        except g.Refused as r:
+            for m in r.errors:
+                print("REFUSÉ " + m, file=sys.stderr)
+            return 1
+        return 0
+    if len(argv) != 3 or argv[0] not in ("fetch", "files", "build"):
         print(__doc__, file=sys.stderr)
         return 2
     try:
         click = declared(argv[1])
-        print(fetch(click, argv[2]) if argv[0] == "fetch" else build(click, argv[2]))
+        if argv[0] == "build":
+            print(build(click, argv[2]))
+        else:
+            vendor = fetch(click, argv[2])
+            print(*([vendor] if argv[0] == "fetch" else [vendor, *glue_and_essay(click, vendor, argv[2])]), sep="\n")
     except g.Refused as r:
         for m in r.errors:
             print("REFUSÉ " + m, file=sys.stderr)

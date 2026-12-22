@@ -16,6 +16,8 @@ jobs:
       - run: test/mutations.sh
       - name: Les pilotes sur le poste, avec le code de MikroE et une puce simulée
         run: test/plugin/run.sh
+      - name: Ce que l'essai commun refuse
+        run: python3 test/plugin/test_one_file.py
   build:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1
@@ -56,11 +58,21 @@ jobs:
             /tmp/emulator/vendor/*/LICENSE*
           if-no-files-found: error
 
+  # Le verdict, en une ligne au bas de la PR : le seul contrôle à regarder, et celui qu'exige la fusion.
+  verdict:
+    name: Fusion OK
+    if: always()
+    needs: [check, build, drivers]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: echo "::error::un contrôle a échoué, voir ci-dessus"; exit 1
+
   # Après une fusion, et seulement là : signer et publier. La clef n'existe que dans l'environnement « publish »,
   # réservé à main ; une PR ne peut pas la lire. Rien n'est compilé ici : la clef ne côtoie pas le code repris.
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, build, drivers]
+    needs: verdict
     runs-on: ubuntu-latest
     environment: publish
     permissions:
@@ -85,12 +97,17 @@ jobs:
           code=0; python3 tools/catalog.py make /tmp/key.pem /tmp/drivers /tmp/out "${published[@]}" || code=$?
           if [ "$code" = 3 ]; then echo "aucun pilote nouveau"; exit 0; fi
           [ "$code" = 0 ] || exit "$code"
-          cp "$(find /tmp/drivers/vendor -name 'LICENSE*' | head -1)" /tmp/out/LICENSE-mikrosdk_click_v2.md
           python3 - > /tmp/notes.md <<'P'
-          import json
+          import json, shutil
+          from pathlib import Path
           print("Pilotes compilés et signés par la CI, à partir du code relu et fusionné ici.\n")
           for d in json.load(open("/tmp/out/catalog.json"))["drivers"]:
               s = d["source"]
-              print("- **%s** (%s) %s, pilote officiel [%s](https://github.com/%s/tree/%s/%s) non modifié" % (d["name"], d["mpn"], d["version"], s["commit"][:7], s["repo"], s["commit"], s["path"]))
+              print("- **%s** (%s) %s, pilote officiel [%s](https://github.com/%s/tree/%s/%s) non modifié. %s" % (d["name"], d["mpn"], d["version"], s["commit"][:7], s["repo"], s["commit"], s["path"],
+                    "Essayé sur : %s." % d["tested_on"] if "tested_on" in d else "Pas encore essayé sur une vraie carte."))
+              # La licence de chaque dépôt repris part avec ses pilotes.
+              licenses = sorted(Path("/tmp/drivers/vendor", d["id"]).glob("LICENSE*"))
+              if not licenses: raise SystemExit("::error::%s : pas de licence dans %s" % (d["id"], s["repo"]))
+              shutil.copy(licenses[0], "/tmp/out/LICENSE-%s.md" % s["repo"].replace("/", "-"))
           P
           gh release create "drivers-${{ github.run_number }}" /tmp/out/* --target "$GITHUB_SHA" --title "Pilotes du $(date +%d/%m/%Y)" --notes-file /tmp/notes.md --latest

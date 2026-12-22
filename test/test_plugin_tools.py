@@ -32,7 +32,7 @@ class Tools(unittest.TestCase):
         subprocess.run(["openssl", "pkey", "-in", str(self.key), "-pubout", "-out", str(self.pub)], check=True)
         old, catalog.PUBLIC_KEY = catalog.PUBLIC_KEY, self.pub
         self.addCleanup(setattr, catalog, "PUBLIC_KEY", old)
-        self.clicks = [c for c in g.load_clicks(g.vocabulary()) if "driver" in c]
+        self.clicks = g.load_clicks(g.vocabulary())
         for c in self.clicks:
             (self.dir / (c["id"] + ".oicp")).write_bytes(image(c))
 
@@ -55,6 +55,17 @@ class Tools(unittest.TestCase):
             self.assertEqual((len(data), catalog.digest(data)), (d["size"], d["sha256"]))
             self.assertTrue(sign_plugin.verify(self.pub, data))
         self.assertEqual(catalog.make(self.key, self.dir, self.dir / "out2", doc), catalog.NOTHING_NEW)
+
+    def test_real_test_noted_later_is_published(self):
+        self.assertEqual(catalog.make(self.key, self.dir, self.dir / "o", {}), 0)
+        doc = json.loads((self.dir / "o" / "catalog.json").read_text())
+        noted = [dict(c, tested_on="Super v1.1") for c in self.clicks]
+        old, g.load_clicks = g.load_clicks, lambda voc: noted
+        self.addCleanup(setattr, g, "load_clicks", old)
+        self.assertEqual(catalog.make(self.key, self.dir, self.dir / "o2", doc), 0)
+        again = json.loads((self.dir / "o2" / "catalog.json").read_text())
+        self.assertEqual({d["tested_on"] for d in again["drivers"]}, {"Super v1.1"})
+        self.assertEqual(catalog.make(self.key, self.dir, self.dir / "o3", again), catalog.NOTHING_NEW)
 
     def refused(self, needle, fn):
         with self.assertRaises(g.Refused) as ctx:
