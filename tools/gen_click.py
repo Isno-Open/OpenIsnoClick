@@ -3,12 +3,11 @@
 
     python3 tools/gen_click.py check                                   # vocabulaire et toutes les Click
     python3 tools/gen_click.py entities <entities.yaml> [<carte.json>] # les entités d'un firmware
-    python3 tools/gen_click.py screen <ecran.yaml> <entities.yaml> <carte.json> [<click-id>]
     python3 tools/gen_click.py c <entities.yaml> <carte.json> <sortie.h>
     python3 tools/gen_click.py ts <sortie.ts>                          # le vocabulaire, pour les interfaces
 
 Une déclaration fausse est REFUSÉE (sortie 1, tous les défauts d'un coup), jamais corrigée ni devinée.
-Rien d'engendré n'est commis. Ne dépend que de PyYAML, présent dans l'environnement d'ESP-IDF.
+Les écrans : tools/gen_screen.py. Rien d'engendré n'est commis. Ne dépend que de PyYAML, présent dans l'environnement d'ESP-IDF.
 """
 import json
 import re
@@ -49,24 +48,7 @@ LABEL_MAX = 47
 RAIL_BUDGET = {"3v3": "max_ma_3v3", "5v": "max_ma_5v"}
 # Le préfixe sous lequel les entités d'une Click rejoignent celles du firmware.
 CLICK_PREFIX = "click."
-ITEM_TEXT, ITEM_ENTITY, ITEM_GRAPH, ITEM_GAUGE, ITEM_BAR, ITEM_SHUTTER, ITEM_ICON = (
-    "text", "entity", "graph", "gauge", "bar", "shutter", "icon")
-# Ce que chaque élément d'écran exige en plus de `type` et `at`, et la nature d'entité qu'il sait dessiner.
-ITEM_NEEDS = {
-    ITEM_TEXT: ("text",), ITEM_ENTITY: ("entity",), ITEM_GRAPH: ("entity", "size", "range"),
-    ITEM_GAUGE: ("entity", "size", "range"), ITEM_BAR: ("entity", "size", "range"),
-    ITEM_SHUTTER: ("entity", "size"), ITEM_ICON: ("icon",),
-}
-ITEM_NUMERIC = {ITEM_GRAPH, ITEM_GAUGE, ITEM_BAR, ITEM_SHUTTER}
-ITEM_ALLOWS = {
-    ITEM_TEXT: {"text", "color"}, ITEM_ENTITY: {"entity", "format", "color", "color_if"},
-    ITEM_GRAPH: {"entity", "size", "range", "color"}, ITEM_GAUGE: {"entity", "size", "range", "color", "color_if"},
-    ITEM_BAR: {"entity", "size", "range", "color", "color_if"}, ITEM_SHUTTER: {"entity", "size"},
-    ITEM_ICON: {"icon", "color", "color_if"},
-}
-FORMAT = re.compile(r"^[^%]*%(\.[0-3])?f([^%]|%%)*$")
 PLACEHOLDER = re.compile(r"\{([a-z]+)\}")
-REFERENCE = re.compile(r"\{([a-z0-9_.]+)\}")
 
 
 class Refused(Exception):
@@ -306,58 +288,6 @@ def connector_errors(click, board):
     return errors
 
 
-# --- Écrans ---------------------------------------------------------------------------------------------
-
-def screen_errors(screen, entities):
-    """Un élément désigne une entité qui existe et qu'il sait dessiner, et tient dans l'écran."""
-    known = {e["name"]: e for e in entities}
-    width, height = screen["size"]
-    errors = []
-
-    def find(name, where):
-        if name not in known or "instances" in known[name]:
-            errors.append("%s : entité inconnue « %s »" % (where, name))
-            return None
-        return known[name]
-
-    for i, item in enumerate(screen["items"]):
-        kind = item["type"]
-        where = "élément %d (%s)" % (i + 1, kind)
-        errors += ["%s : « %s » manque" % (where, k) for k in ITEM_NEEDS[kind] if k not in item]
-        errors += ["%s : « %s » sans effet ici" % (where, k) for k in sorted(set(item) - ITEM_ALLOWS[kind] - {"type", "at"})]
-        x, y = item["at"]
-        w, h = item.get("size", (1, 1))
-        if w < 1 or h < 1 or x + w > width or y + h > height:
-            errors.append("%s : sort de l'écran de %d x %d" % (where, width, height))
-        if "range" in item and item["range"][0] >= item["range"][1]:
-            errors.append("%s : « range » va du plus petit au plus grand" % where)
-        if "entity" in item:
-            e = find(item["entity"], where)
-            if e and kind in ITEM_NUMERIC and e["kind"] != KIND_NUMBER:
-                errors.append("%s : « %s » n'est pas un nombre" % (where, item["entity"]))
-            if e and "format" in item and (e["kind"] != KIND_NUMBER or not FORMAT.match(item["format"])):
-                errors.append("%s : format refusé « %s » (attendu %%.0f à %%.3f, sur un nombre)" % (where, item["format"]))
-        if "text" in item:
-            for ref in REFERENCE.findall(item["text"]):
-                find(ref, where)
-            if re.search(r"[{}]", REFERENCE.sub("", item["text"])):
-                errors.append("%s : accolade mal fermée dans « %s »" % (where, item["text"]))
-        for ref in item.get("color_if", {}):
-            e = find(ref, where)
-            if e and e["kind"] != KIND_BINARY:
-                errors.append("%s : « color_if » attend une entité binaire, pas « %s »" % (where, ref))
-    return errors
-
-
-def load_screen(path, entities):
-    screen = read_yaml(path)
-    against_schema(screen, "screen.schema.json", path)
-    errors = screen_errors(screen, entities)
-    if errors:
-        raise Refused(["%s : %s" % (path, m) for m in errors])
-    return screen
-
-
 # --- Génération -----------------------------------------------------------------------------------------
 
 def c_name(text):
@@ -476,20 +406,6 @@ def cmd_entities(args, voc):
         print("%-28s %-7s %s" % (e["name"], e["kind"], e.get("class", "")))
 
 
-def cmd_screen(args, voc):
-    board = read_board(args[2])
-    entities = expand(load_entities(args[1], voc)["provides"], board)
-    if len(args) > 3:
-        click = next((c for c in load_clicks(voc) if c["id"] == args[3]), None)
-        if click is None:
-            raise Refused(["Click inconnue : %s" % args[3]])
-        misfit = connector_errors(click, board)
-        if misfit:
-            raise Refused(misfit)
-        entities += [{**e, "name": CLICK_PREFIX + e["name"]} for e in click.get("provides", [])]
-    print("%s : valide" % load_screen(args[0], entities)["screen"])
-
-
 def cmd_c(args, voc):
     write(args[2], generate_c(load_entities(args[0], voc), read_board(args[1]), voc))
 
@@ -498,7 +414,7 @@ def cmd_ts(args, voc):
     write(args[0], generate_ts(voc))
 
 
-COMMANDS = {"check": (cmd_check, 0, 0), "entities": (cmd_entities, 1, 2), "screen": (cmd_screen, 3, 4), "c": (cmd_c, 3, 3), "ts": (cmd_ts, 1, 1)}
+COMMANDS = {"check": (cmd_check, 0, 0), "entities": (cmd_entities, 1, 2), "c": (cmd_c, 3, 3), "ts": (cmd_ts, 1, 1)}
 
 
 def main(argv):

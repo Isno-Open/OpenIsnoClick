@@ -95,8 +95,7 @@ class Entities(Base):
     def test_filled_names_stay_unique(self):
         doc = edit(load(FIX / "entities.yaml"), ["provides", 6, "name"], "room.hours.p2")
         path = self.file("e.yaml", doc)
-        for args in (["entities", str(path), str(FIX / "board.json")], ["c", str(path), str(FIX / "board.json"), str(Path(self.tmp.name) / "o.h")],
-                     ["screen", str(FIX / "screen.yaml"), str(path), str(FIX / "board.json"), "ambient6-click"]):
+        for args in (["entities", str(path), str(FIX / "board.json")], ["c", str(path), str(FIX / "board.json"), str(Path(self.tmp.name) / "o.h")]):
             r = subprocess.run([sys.executable, str(ROOT / "tools" / "gen_click.py"), *args], capture_output=True, text=True)
             self.assertEqual(r.returncode, 1, args[0])
             self.assertIn("une fois rempli", r.stderr)
@@ -169,40 +168,11 @@ class Clicks(Base):
             self.assertIn("broche %s absente" % pin.upper(), "\n".join(g.connector_errors(spi, edit(self.board, ["mikrobus", pin], None))))
 
 
-class Screens(Base):
-    def setUp(self):
-        super().setUp()
-        self.entities = g.expand(g.load_entities(FIX / "entities.yaml", self.voc)["provides"], self.board)
-        self.entities += [{**e, "name": g.CLICK_PREFIX + e["name"]} for e in g.load_click(VEML, self.voc)["provides"]]
-
-    def bad(self, path, value, *needles):
-        doc = edit(load(FIX / "screen.yaml"), path, value)
-        self.refused(lambda: g.load_screen(self.file("s.yaml", doc), self.entities), *needles)
-
-    def test_valid(self):
-        self.assertEqual(g.load_screen(FIX / "screen.yaml", self.entities)["screen"], "demo")
-
-    def test_refusals(self):
-        self.bad(["items", 1, "entity"], "radio.915.rssi", "entité inconnue")
-        self.bad(["items", 1, "entity"], "room.state", "n'est pas un nombre")
-        self.bad(["items", 1, "at"], [1, 16], "sort de l'écran")
-        self.bad(["items", 1, "range"], [-30, -110], "du plus petit au plus grand")
-        self.bad(["items", 1, "range"], None, "« range » manque")
-        self.bad(["items", 1, "format"], "%.1f", "sans effet ici")
-        self.bad(["items", 2, "text"], "{room.nothing}", "entité inconnue")
-        self.bad(["items", 2, "text"], "{room.state", "accolade mal fermée")
-        self.bad(["items", 3, "format"], "%s", "format refusé")
-        self.bad(["items", 3, "format"], "%.0f %n", "format refusé")
-        self.bad(["items", 3, "color_if"], {"room.state": "red"}, "attend une entité binaire")
-        self.bad(["items", 3, "color"], "fuchsia", "n'est pas dans")
-        self.bad(["items", 4, "entity"], "shutter.{id}.opening", "entité inconnue")
-
-
 class Schema(Base):
     """Notre petit validateur rend le même verdict que jsonschema, et refuse un mot-clé qu'il ignore."""
 
     def test_same_verdict(self):
-        cases = [("entities.schema.json", FIX / "entities.yaml"), ("click.schema.json", VEML), ("screen.schema.json", FIX / "screen.yaml")]
+        cases = [("entities.schema.json", FIX / "entities.yaml"), ("click.schema.json", VEML), ("screen.schema.json", FIX / "screens" / "demo.yaml")]
         junk = (None, True, 0, -1, 1.5, "", "x", [], {}, [1, 1], {"a": 1})
         seen = 0
         for name, path in cases:
@@ -280,24 +250,13 @@ class Command(Base):
         self.assertNotIn("OIC_I2C_SDA", header.read_text())
         self.assertIn("#define OIC_BOARD_PINS 0x0FF", header.read_text())
 
-    def test_screen_refuses_a_click_that_does_not_fit(self):
-        board = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
-        r = self.run_cmd("screen", FIX / "screen.yaml", FIX / "entities.yaml", board, "ambient6-click")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("5 mA demandés", r.stderr)
-
     def test_refusal_exits_1(self):
         bad = self.file("e.yaml", edit(load(FIX / "entities.yaml"), ["provides", 0, "unit"], "dB"))
-        for args in (("entities", bad), ("c", bad, FIX / "board.json", Path(self.tmp.name) / "x.h"), ("screen", FIX / "screen.yaml", bad, FIX / "board.json")):
+        for args in (("entities", bad), ("c", bad, FIX / "board.json", Path(self.tmp.name) / "x.h")):
             r = self.run_cmd(*args)
             self.assertEqual(r.returncode, 1, args[0])
             self.assertIn("REFUSÉ", r.stderr)
         self.assertFalse((Path(self.tmp.name) / "x.h").exists())
-
-    def test_screen_needs_its_click(self):
-        args = ("screen", FIX / "screen.yaml", FIX / "entities.yaml", FIX / "board.json")
-        self.assertEqual(self.run_cmd(*args).returncode, 1)
-        self.assertEqual(self.run_cmd(*args, "ambient6-click").returncode, 0)
 
     def test_typescript(self):
         out = Path(self.tmp.name) / "v.ts"

@@ -36,7 +36,7 @@ Ensuite, la CI essaie la Click et affiche « Fusion OK ».
 ## L'aperçu
 
 - **Un capteur** : une carte comme dans Home Assistant, avec le nom, l'icône, la valeur et l'unité. Un curseur par mesure fait varier la valeur. Ce sont des exemples, et la page le dit.
-- **Un écran** : la dalle à sa taille réelle, agrandie, avec les vues décrites en YAML (radio en direct, volet). Le dessin vient du moteur du firmware, compilé pour le navigateur (WebAssembly) : ce qu'on voit est ce que la dalle affichera. **Ce moteur n'existe pas encore**, il se fait avec l'écran de la Super.
+- **Un écran** : la dalle à sa taille réelle, agrandie, avec les vues décrites en YAML (radio en direct, volet). Le dessin vient du moteur du firmware, compilé pour le navigateur (WebAssembly) : ce qu'on voit est ce que la dalle affichera. Ce moteur existe et tourne sur PC (`tools/preview_screen.py`) ; reste à le compiler pour le navigateur.
 
 ## Comment c'est fait
 
@@ -67,7 +67,7 @@ L'outil essaie chaque pilote officiel comme le ferait la CI et ne garde que ceux
 1. Intégrer un capteur de la liste : formulaire, aperçu Home Assistant, PR.
 2. Intégrer une Click hors de la liste.
 3. Les pages sur isno.fr, en français et en anglais.
-4. Les écrans, quand leur moteur existe, puis les autres usages et les combinaisons.
+4. Les écrans, dessinés par leur moteur, puis les autres usages et les combinaisons.
 
 ## À décider
 

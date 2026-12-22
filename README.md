@@ -73,12 +73,11 @@ Le générateur lit deux blocs de la déclaration de carte : `mikrobus` (le GPIO
 ```bash
 python3 tools/gen_click.py check                                  # toutes les Click
 python3 tools/gen_click.py entities entities.yaml carte.json      # les entités d'un firmware sur une carte
-python3 tools/gen_click.py screen ecran.yaml entities.yaml carte.json ambient6-click
 python3 tools/gen_click.py c entities.yaml carte.json oic.h       # les tables C, à la construction
 python3 tools/gen_click.py ts vocabulary.ts                       # le vocabulaire des interfaces
 ```
 
-Il ne demande que PyYAML, déjà présent dans l'environnement d'ESP-IDF. Essais : `python3 test/test_gen_click.py` et `test/mutations.sh`.
+Il ne demande que PyYAML, déjà présent dans l'environnement d'ESP-IDF. Essais : `python3 test/test_gen_click.py`, `test/mutations.sh`, et `test/screen.sh` pour les écrans.
 
 ## Dans un firmware
 
@@ -110,40 +109,48 @@ Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses var
 
 La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md). Une application le fera sans écrire de YAML : [app/README.md](app/README.md).
 
-**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Le téléchargement, l'écriture en flash et le chargement passent aussi dans l'émulateur. Reste le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
+**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Le téléchargement, l'écriture en flash et le chargement passent aussi dans l'émulateur. Le moteur d'écran dessine sur PC ; reste à le brancher sur l'OLED C, voir [SPEC.md](SPEC.md) § 9.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 
-Ce qu'affiche un écran se décrit en YAML, à la manière des tableaux de bord de Home Assistant : chaque élément a un `type` et se relie à une **donnée du firmware**, comme une carte HA se relie à une entité. Un moteur de dessin commun, ici, le dessine.
+Un écran est **un fichier YAML**, à la manière des tableaux de bord de Home Assistant : chaque élément a un `type` et se relie à une **donnée du firmware**. Un moteur commun ([oic_view.h](openisnoclick/include/oic_view.h)) le dessine.
+
+![Radio en direct, volet qui descend, poêle : trois écrans de 96 x 96 points](docs/screens.png)
+
+Ces trois images sortent du moteur, avec des valeurs d'exemple. Le poêle, en raccourci :
 
 ```yaml
-screen: radio-live
+screen: stove
 size: [96, 96]
 items:
-  - type: text
-    text: "ISNO"
-    at: [2, 1]
-  - type: graph
-    entity: radio.433.rssi
-    at: [0, 16]
-    size: [96, 24]
-    color: orange
-    range: [-110, -30]
-  - type: graph
-    entity: radio.868.rssi
-    at: [0, 44]
-    size: [96, 24]
-    color: cyan
-    range: [-110, -30]
-  - type: text
-    text: "{rx.last.band} {rx.last.protocol}"
-    at: [2, 75]
-  - type: text
-    text: "{rx.last.action} {rx.last.rssi} dBm"
-    at: [2, 85]
+  - { type: entity, entity: stove.room_temp, at: [48, 13], align: center, scale: 3, format: "%.1f°" }
+  - { type: gauge, entity: stove.smoke_temp, at: [2, 40], size: [44, 22], range: [0, 300], color: orange, color_if: { stove.alarm.active: red } }
+  - { type: icon, icon: flame, at: [88, 0], color: orange, when: { stove.state: work } }
+  - { type: entity, entity: stove.state, at: [48, 87], align: center, words: { work: EN MARCHE, standby: VEILLE } }
 ```
 
-Chaque firmware publie son dictionnaire de données (`radio.868.rssi`, `rx.last.protocol`, `shutter.{id}.opening` pour OpenProfalux ; `stove.state`, `stove.room_temp`, `stove.power` pour OpenXtraflame). Les écrans se valident contre un schéma, et aucun code n'est exécuté.
+| `type` | Ce qu'il montre | En plus de `at` |
+|---|---|---|
+| `text` | un texte, avec des valeurs : `"{rx.last.band} {rx.last.rssi} dBm"` | `text` |
+| `entity` | une valeur et son unité | `entity`, et au choix `format` (`"%.1f°"`) |
+| `graph` | une courbe qui défile, le plus fort de chaque instant | `entity`, `size`, `range`, et au choix `span_s`, la durée montrée |
+| `gauge`, `bar` | un demi-cadran, une barre couchée ou debout | `entity`, `size`, `range` |
+| `shutter` | un volet dans sa fenêtre | `entity` (une ouverture en %), `size` |
+| `icon`, `box` | une icône, un rectangle plein | `icon`, ou `size` |
+
+- **Une condition** : `when: { stove.state: work }` ne montre l'élément que dans cet état ; `color_if: { stove.alarm.active: red }` change sa couleur.
+- **Des mots** : `words` traduit les états, `empty` remplace le texte quand une valeur manque (sinon `--`).
+- **Un texte** se cale avec `align` (`left`, `center`, `right`), s'agrandit avec `scale`, et se coupe avec `..` au-delà de `width`. La police n'a pas d'accents : « É » s'écrit « E ».
+- **Les couleurs et les icônes** sont dans [schema/screen.yaml](schema/screen.yaml). Une icône s'y dessine en huit lignes de `#` et de `.`, sans code.
+
+Tout est vérifié à la construction (données, place, états, couleurs), et rien n'est interprété dans le boîtier. **Voir un écran sans boîtier**, dessiné par le moteur du firmware :
+
+```bash
+python3 tools/gen_screen.py check entities.yaml carte.json ecran.yaml
+python3 tools/preview_screen.py ecran.png entities.yaml carte.json valeurs.yaml ecran.yaml
+```
+
+Le firmware donne ses écrans à la construction (`OIC_SCREENS`), et ses valeurs par une seule fonction (`oic_source_t`). **Pas encore branché sur l'écran OLED C** : c'est l'étape suivante.
 
 ## Premiers usages
 

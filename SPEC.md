@@ -1,6 +1,6 @@
 # OpenIsnoClick : spécification
 
-21/12/2026, mise à jour le 22/12. Les capteurs sont codés, de la reconnaissance au téléchargement ; l'écran ne l'est pas. Où ce texte et le code diffèrent, le code et le README disent vrai.
+21/12/2026, mise à jour le 22/12. Les capteurs et les ordres sont codés, de la reconnaissance au téléchargement ; le moteur d'écran l'est aussi, mais il ne commande pas encore de dalle. Où ce texte et le code diffèrent, le code et le README disent vrai.
 
 ## 1. Le but
 
@@ -69,35 +69,13 @@ provides:
 
 ## 5. Les écrans, en YAML comme les cartes de Home Assistant
 
-Un écran se décrit en YAML, à la manière d'un tableau de bord HA : chaque élément a un `type` et se relie à une **entité**, du firmware ou d'une Click.
+Fait le 22/12 : le format, le générateur et le moteur. Le mode d'emploi est dans le [README](README.md). Les choix :
 
-```yaml
-screen: radio-live
-size: [96, 96]
-items:
-  - type: text
-    text: "ISNO"
-    at: [2, 1]
-  - type: graph
-    entity: radio.868.rssi
-    at: [0, 44]
-    size: [96, 24]
-    color: cyan
-    range: [-110, -30]
-  - type: text
-    text: "{rx.last.band} {rx.last.protocol}"
-    at: [2, 75]
-  - type: entity
-    entity: click.temperature
-    format: "%.1f"
-    at: [2, 85]
-```
-
-- **Peu de types**, chacun dessiné par un seul composant du moteur commun : `text`, `entity`, `graph`, `gauge`, `bar`, `shutter` (la fenêtre de volet), `icon`. Seul le contenu varie, jamais la forme (règle « un composant »).
-- **Pas de langage** : un format fixe (`format: "%.1f"`), des modèles `{entité}` dans les textes, et au plus des conditions simples (`color_if: { stove.alarm: red }`).
-- **Validé à la construction** contre un schéma, puis engendré en tables C. Rien n'est interprété à l'exécution.
-- **Le moteur** dessine par bandes (pas d'image entière en mémoire, comme l'écran actuel) ; la jonction entité vers élément suit le principe sujet-observateur de LVGL.
-- **Chaque firmware fournit ses écrans par défaut** (OpenProfalux : radio en direct, volet animé) ; l'utilisateur peut les remplacer.
+- **Peu de types**, chacun dessiné par une seule fonction. Seul le contenu varie, jamais la forme (règle « un composant »).
+- **Pas de langage** : un format fixe, des `{entité}` dans les textes, deux conditions simples (`when`, `color_if`). Une condition de plus se discute ; une expression, non.
+- **Validé à la construction**, puis engendré en tables C. Rien n'est interprété à l'exécution.
+- **Notre moteur, pas LVGL** : il dessine par bandes, l'image entière n'est jamais en mémoire, et la Super n'a pas de PSRAM. Il fige d'abord les valeurs, puis dessine : toutes les bandes montrent le même instant. Pur, il tourne aussi sur PC (l'aperçu) et, plus tard, dans le navigateur.
+- **Chaque firmware fournit ses écrans**, dans son dépôt, et décide lequel montrer.
 
 ## 6. Ce qui se passe au branchement
 
@@ -153,7 +131,7 @@ Le plus simple d'abord (décision d'Olivier, 21/12) : capteurs et Ethernet n'ont
 ## 10. Questions ouvertes
 
 1. **Tranché le 21/12 : des plugins chargés à la demande depuis le catalogue du hub (§ 7 bis).** Ancienne question, gardée pour mémoire : tous les pilotes dans l'image, sélection dans les réglages. Un pilote de capteur pèse 2 à 6 Ko, vingt capteurs environ 100 Ko. **Prérequis** : l'image d'OpenProfalux fait 1,38 Mo pour une partition d'application de 1,5 Mo, parce que la Super est construite avec la table 4 Mo commune (`partitions.csv`) au lieu de sa table 8 Mo déclarée (`isno-8mb.csv`, ignorée par `gen_board.py`). Passer la Super sur sa table 8 Mo, en vérifiant comment le launcher réécrit la table sur une carte déjà en service, avant d'ajouter des pilotes.
-2. **Moteur d'écran** : LVGL (polices, mémoire) ou notre moteur par bandes actuel, étendu ? Proposé : notre moteur, avec le principe sujet-observateur de LVGL ; la Super n'a pas de PSRAM.
+2. **Tranché le 22/12 : notre moteur par bandes**, pas LVGL (§ 5).
 3. **Entités d'action.** Fait le 22/12 dans un sens : une Click reçoit des ordres (relais, lumière, niveau), par `driver.write`. Mesuré le même jour sur les pilotes officiels sans UART, analogique ni 1-Wire dont une commande se reconnaît à son nom (498) : 326 passent l'essai commun avec un seul YAML. C'est un maximum : l'essai dit que l'ordre passe, pas qu'il est utile. Reste l'autre sens, un bouton sur une Click qui commande un volet.
 4. **Plusieurs fournisseurs de la même classe** (deux températures) : règle de choix déclarée, ou choix obligatoire dans les réglages ? Proposé : choix dans les réglages, jamais deviné.
 5. **Licences** : le vocabulaire HA et les descriptions Zephyr sont sous Apache 2.0, nos firmwares en GPL-3.0 ou MIT : vérifier qu'on peut reprendre la liste des classes (des faits, a priori sans problème) et s'inspirer des descriptions.
