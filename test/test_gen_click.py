@@ -127,6 +127,10 @@ class Clicks(Base):
         self.bad(["driver", "commit"], "main", "ne respecte pas")   # une branche bouge : jamais
         self.bad(["period_s"], None, "« period_s »")
         self.bad(["mpn"], "3444", "ne respecte pas")
+        self.bad(["provides", 0, "name"], "a" * 24, "plus de 23")
+        self.bad(["provides", 0], {"name": "alarm", "kind": "binary", "class": "problem", "label": {"fr": "A", "en": "A"}}, "que des nombres")
+        two = [{"name": n, "kind": "number", "label": {"fr": "A", "en": "A"}} for n in ("a.b", "a_b")]
+        self.bad(["provides"], two, "le même topic")
         for name in ("é" * 10, "A|B", "x" * 40):   # ce que le lecteur d'index du firmware ne prendrait pas
             self.bad(["name"], name, "ne respecte pas")
         self.bad(["power", "rail"], "12v", "n'est pas dans")

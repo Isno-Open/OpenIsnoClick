@@ -15,8 +15,8 @@
 #define OFFLINE        "offline"
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
-#define ANNOUNCED_MAX  (MEASURES_MAX * OIC_SLUG_MAX)
-#define STATUS_MAX     1200
+#define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_SLUG_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
+#define STATUS_MAX     1800
 #define CATALOG_STEP   2048
 #define CATALOG_STACK  8192           /* une poignée de main TLS */
 
@@ -48,20 +48,41 @@ static int measures(oic_measure_t out[MEASURES_MAX]) {
     return n;
 }
 
-static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) {
+static oic_measure_t measure(const oic_entity_t *e, float value) {
     oic_measure_t m = { .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
     oic_slug(e->name, m.slug, sizeof m.slug);
     strlcpy(m.label, e->label_fr, sizeof m.label);
+    strlcpy(m.label_en, e->label_en, sizeof m.label_en);
     strlcpy(m.unit, e->unit, sizeof m.unit);
     strlcpy(m.device_class, e->device_class, sizeof m.device_class);
     strlcpy(m.state_class, e->state_class, sizeof m.state_class);
+    return m;
+}
+/* Une autre Click : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
+ * pour parties, et Home Assistant oublierait leurs réglages. */
+static void adopt(const oic_click_t *click) {
+    oic_measure_t *all = malloc(sizeof(oic_measure_t[MEASURES_MAX]));
+    if (!all) return;   /* la prochaine mesure réessaiera */
+    const int n = click->entity_count < MEASURES_MAX ? (int)click->entity_count : MEASURES_MAX;
+    for (int i = 0; i < n; i++) all[i] = measure(&click->entities[i], NAN);
+    portENTER_CRITICAL(&s_mux);
+    memcpy(s_measures, all, sizeof(oic_measure_t[n]));
+    s_count = n;
+    strlcpy(s_id, click->id, sizeof s_id);
+    portEXIT_CRITICAL(&s_mux);
+    free(all);
+}
+
+static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) {
+    if (strcmp(s_id, click->id) != 0) adopt(click);   /* seule cette tâche change s_id pendant qu'une Click tourne */
+    const oic_measure_t m = measure(e, value);
     int i = 0;
     portENTER_CRITICAL(&s_mux);
-    if (strcmp(s_id, click->id) != 0) { s_count = 0; strlcpy(s_id, click->id, sizeof s_id); }
     while (i < s_count && strcmp(s_measures[i].slug, m.slug) != 0) i++;
-    const bool news = i == s_count || isnan(s_measures[i].value) != isnan(value);
-    if (i < MEASURES_MAX) { s_measures[i] = m; if (i == s_count) s_count++; }
+    const bool known = i < s_count, news = known && isnan(s_measures[i].value) != isnan(value);
+    if (known) s_measures[i].value = value;
     portEXIT_CRITICAL(&s_mux);
+    if (!known) return;
     /* Apparue ou disparue : l'annonce complète, par le firmware. Sinon, la seule mesure. */
     if (news) { s_host->announce_soon(); return; }
     oic_box_t box;
@@ -135,8 +156,9 @@ void oic_service_announce(void) {
     if (running || removed) {
         for (const char *at = a->before; oic_list_next(&at, a->slug, sizeof a->slug);) {
             if (oic_list_has(a->after, a->slug)) continue;
-            if (oic_ha_config_topic(&a->box, a->slug, a->topic, sizeof a->topic)) s_host->publish(a->topic, "");
-            if (oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic)) s_host->publish(a->topic, "");
+            const bool gone = oic_ha_config_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
+                              && oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "");
+            if (!gone) oic_list_add(a->after, sizeof a->after, a->slug);   /* à refaire */
         }
         if (strcmp(a->before, a->after) != 0) announced_save(a->after);
     }
@@ -171,6 +193,7 @@ char *oic_service_status_json(void) {
         oic_json_raw(&j, first ? "{" : ",{");
         first = false;
         oic_json_field(&j, "label", m[i].label);
+        oic_json_field(&j, "label_en", m[i].label_en);
         oic_json_field(&j, "value", text);
         oic_json_field(&j, "unit", m[i].unit);
         oic_json_raw(&j, "}");

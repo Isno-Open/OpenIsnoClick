@@ -22,7 +22,7 @@ typedef struct {
 /* Une mesure, recopiée de la déclaration que porte le pilote : celle-ci disparaît quand on en charge un autre. */
 typedef struct {
     char slug[OIC_SLUG_MAX];   /* le nom sans « click. », bon pour un topic et un identifiant */
-    char label[48], unit[12], device_class[32], state_class[20];
+    char label[48], label_en[48], unit[12], device_class[32], state_class[20];
     uint8_t precision;
     bool diagnostic;
     float value;               /* NAN : pas de mesure */

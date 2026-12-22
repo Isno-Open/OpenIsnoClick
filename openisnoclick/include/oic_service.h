@@ -10,9 +10,9 @@
 
 typedef struct {
     oic_get_t get;
-    /* Publie en « retain ». Appelée par la tâche de la Click et par oic_service_announce ; peut ne rien faire si MQTT
-     * n'est pas connecté : tout est redit à la prochaine annonce. */
-    void (*publish)(const char *topic, const char *payload);
+    /* Publie en « retain ». Appelée par la tâche de la Click et par oic_service_announce. Rend faux si rien n'est parti
+     * (MQTT pas connecté) : ce qui devait être effacé le sera à la prochaine annonce. */
+    bool (*publish)(const char *topic, const char *payload);
     /* Demande au firmware d'appeler bientôt oic_service_announce, depuis une tâche qui a 3 Ko de pile libre. Ne bloque pas. */
     void (*announce_soon)(void);
     /* Les noms du boîtier. Faux : pas encore connus. */
@@ -26,7 +26,7 @@ bool oic_choice_ok(const char *choice);
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken);
 /* Dit tout à Home Assistant : à chaque connexion MQTT, et après announce_soon. */
 void oic_service_announce(void);
-/* {"choice","state","id","name","values":[{"label","value","unit"}]}. À libérer ; NULL sans mémoire. */
+/* {"choice","state","id","name","values":[{"label","label_en","value","unit"}]}. À libérer ; NULL sans mémoire. */
 char *oic_service_status_json(void);
 /* {"clicks":[{"id","name"}]} : les Click publiées qui marchent sur cette carte, lues à l'instant. À libérer ; NULL si
  * l'index n'a pas pu être lu. Prend quelques secondes, dans une tâche à elle : la pile de l'appelant ne compte pas. */
