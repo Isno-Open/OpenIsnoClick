@@ -1,0 +1,33 @@
+#pragma once
+/* Tout ce qu'un firmware fait d'une Click, une fois pour tous les firmwares : la mettre en service selon le réglage,
+ * l'annoncer à Home Assistant, dire son état à l'interface. Le firmware prête sa connexion MQTT, son téléchargement et
+ * ses noms ; il garde le réglage dans sa propre configuration. */
+#include "oic_ha.h"
+#include "oic_runtime.h"
+
+/* Le réglage : OIC_AUTO, OIC_NONE, ou l'id d'une Click. */
+#define OIC_NONE "none"
+
+typedef struct {
+    oic_get_t get;
+    /* Publie en « retain ». Appelée par la tâche de la Click et par oic_service_announce ; peut ne rien faire si MQTT
+     * n'est pas connecté : tout est redit à la prochaine annonce. */
+    void (*publish)(const char *topic, const char *payload);
+    /* Demande au firmware d'appeler bientôt oic_service_announce, depuis une tâche qui a 3 Ko de pile libre. Ne bloque pas. */
+    void (*announce_soon)(void);
+    /* Les noms du boîtier. Faux : pas encore connus. */
+    bool (*box)(oic_box_t *out);
+    const char *nvs_namespace;   /* où retenir ce que Home Assistant connaît (clef « click_ha ») */
+} oic_service_host_t;
+
+bool oic_choice_ok(const char *choice);
+/* Met le réglage en service. `place_taken` : le mikroBUS sert à autre chose (un écran), aucune Click n'est cherchée.
+ * Peut attendre la fin d'une lecture ou d'un téléchargement. `host` reste lu ensuite : le garder en mémoire. */
+void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken);
+/* Dit tout à Home Assistant : à chaque connexion MQTT, et après announce_soon. */
+void oic_service_announce(void);
+/* {"choice","state","id","name","values":[{"label","value","unit"}]}. À libérer ; NULL sans mémoire. */
+char *oic_service_status_json(void);
+/* {"clicks":[{"id","name"}]} : les Click publiées qui marchent sur cette carte, lues à l'instant. À libérer ; NULL si
+ * l'index n'a pas pu être lu. Prend quelques secondes, dans une tâche à elle : la pile de l'appelant ne compte pas. */
+char *oic_service_catalog_json(void);

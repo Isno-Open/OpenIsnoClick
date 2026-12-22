@@ -95,7 +95,7 @@ oic_start("ambient6-click", &CALLS);   // ou celle-ci, choisie
 oic_network_ready();                   // quand le boîtier a une adresse
 ```
 
-Exemple complet : [test/idf-app](test/idf-app). **Le firmware ne connaît aucune Click** : il lit l'index publié, reconnaît la carte, télécharge son pilote, et le pilote apporte son nom, ses entités et son rythme. Une Click nouvelle ne demande donc pas de nouveau firmware.
+Exemple complet : [test/idf-app](test/idf-app). Un firmware qui parle à Home Assistant prend plutôt `oic_service.h` : réglage, annonces MQTT, état et liste des cartes pour l'interface sont déjà faits ; il prête sa connexion et ses noms. **Le firmware ne connaît aucune Click** : il lit l'index publié, reconnaît la carte, télécharge son pilote, et le pilote apporte son nom, ses entités et son rythme. Une Click nouvelle ne demande donc pas de nouveau firmware.
 
 - **Reconnaître** : par la **signature** de la puce (un registre d'identité, jamais l'adresse seule), en lecture seule. Deux Click de même signature sont refusées par la CI. Une Click sans signature se choisit dans la liste.
 - **Ranger** : le pilote occupe les 64 derniers Ko de la partition du firmware qui tourne. Déjà là, il démarre sans réseau.
