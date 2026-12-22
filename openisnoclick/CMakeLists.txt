@@ -16,7 +16,8 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     if(NOT r EQUAL 0)
         message(FATAL_ERROR "OpenIsnoClick a refusé une déclaration")
     endif()
-    file(GLOB declared "${OIC_ROOT}/clicks/*.yaml" "${OIC_ROOT}/schema/*" "${OIC_ROOT}/tools/*.py")
+    # CONFIGURE_DEPENDS : une Click ajoutée relance la configuration, comme une Click modifiée.
+    file(GLOB declared CONFIGURE_DEPENDS "${OIC_ROOT}/clicks/*.yaml" "${OIC_ROOT}/schema/*" "${OIC_ROOT}/tools/*.py")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${entities}" "${board}" ${declared})
 endif()
 idf_component_register(SRCS "src/oic_runtime.c" "src/drivers.c" "src/veml7700.c"

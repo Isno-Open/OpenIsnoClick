@@ -14,6 +14,7 @@
 enum { REG_CONFIG = 0x00, REG_POWER_SAVING = 0x03, REG_LIGHT = 0x04, REG_ID = 0x07 };
 #define DEVICE_ID          0xC481   /* 81h : la puce ; C4h : adresse 0x10. Aussi dans clicks/veml7700-click.yaml. */
 #define CONFIG_SHUTDOWN    0x0001
+#define CLOCK_TOLERANCE_PCT 30     /* durée d'intégration : +/- 30 % (note 84323, page 4) */
 #define WAKE_MS            5        /* 2,5 ms au moins après le réveil */
 
 /* Un pas de plus en sensibilité double la résolution : tout se déduit de la plus fine. */
@@ -76,8 +77,8 @@ static bool configure(const oic_i2c_t *bus, int step) {
     /* La mesure en cours finit avec l'ancien réglage : on arrête la puce, puis on la relance. */
     if (!bus->write16(bus->ctx, REG_CONFIG, STEPS[step].config | CONFIG_SHUTDOWN)) return false;
     if (!bus->write16(bus->ctx, REG_CONFIG, STEPS[step].config)) return false;
-    /* Une intégration entière, plus un quart : l'horloge interne de la puce a sa tolérance. */
-    bus->delay_ms(bus->ctx, WAKE_MS + STEPS[step].integration_ms + STEPS[step].integration_ms / 4);
+    /* Une intégration entière à l'horloge la plus lente. Plus tôt, la puce rend la mesure PRÉCÉDENTE. */
+    bus->delay_ms(bus->ctx, WAKE_MS + STEPS[step].integration_ms * (100u + CLOCK_TOLERANCE_PCT) / 100u);
     return true;
 }
 

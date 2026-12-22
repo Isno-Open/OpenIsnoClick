@@ -29,7 +29,9 @@ static bool rd(void *ctx, uint8_t reg, uint16_t *v) {
     if (reg != 0x04) return false;
     c->reads++;
     CHECK(!(c->config & 1), "lecture d'une puce endormie");
-    CHECK(c->awake_ms >= integration_ms(c->config), "lue après %u ms, il en faut %.0f", (unsigned)c->awake_ms, integration_ms(c->config));
+    /* La puce la plus lente que la note permet : 30 % de plus, et 2,5 ms de réveil. */
+    double needed = integration_ms(c->config) * 1.3 + 2.5;
+    CHECK(c->awake_ms >= needed, "lue après %u ms, il en faut %.1f", (unsigned)c->awake_ms, needed);
     if (c->flicker) c->raw_lux = c->reads % 2 ? 0.0 : 100000.0;
     double n = c->raw_lux / resolution(c->config);
     *v = n > 65535 ? 65535 : (uint16_t)n;
