@@ -11,6 +11,7 @@
 
 const oic_plugin_t *oic_plugin_entry(const oic_host_t *host);
 
+static const float RANGES[][2] = { ESSAY_RANGES };
 static int s_fail;
 #define CHECK(c, ...) do { if (!(c)) { s_fail = 1; printf("ÉCHEC %s : ", ESSAY_ID); printf(__VA_ARGS__); puts(""); } } while (0)
 #define MAX_CALLS 100000u
@@ -27,7 +28,7 @@ static uint8_t answer(void) {
     return (uint8_t)(bus.seed >> 16);
 }
 static void used(void) {
-    if (++bus.calls > MAX_CALLS) { printf("ÉCHEC %s : le pilote attend sans fin une réponse de la puce\n", ESSAY_ID); abort(); }
+    if (++bus.calls > MAX_CALLS) { printf("ÉCHEC %s : le pilote attend sans fin une réponse de la puce\n", ESSAY_ID); fflush(stdout); abort(); }
 }
 static bool h_i2c(uint8_t address, const uint8_t *tx, size_t nt, uint8_t *rx, size_t nr) {
     (void)tx; (void)nt;
@@ -66,7 +67,10 @@ static bool read_checked(const oic_plugin_t *d) {
     bool ok = d->read(v);
     CHECK(bus.waited_us < ESSAY_PERIOD_S * 1000000ull, "une lecture attend %u ms, plus que son rythme", (unsigned)(bus.waited_us / 1000));
     for (int i = ESSAY_COUNT; i < ESSAY_COUNT + GUARD; i++) CHECK(v[i] == SENTINEL, "écrit plus de %d mesure(s)", ESSAY_COUNT);
-    for (int i = 0; ok && i < ESSAY_COUNT; i++) CHECK(__builtin_isfinite(v[i]) && v[i] != SENTINEL, "mesure %d pas rendue", i + 1);
+    for (int i = 0; ok && i < ESSAY_COUNT; i++) {
+        CHECK(v[i] != SENTINEL, "mesure %d pas rendue", i + 1);
+        CHECK(v[i] >= RANGES[i][0] && v[i] <= RANGES[i][1], "mesure %d hors de sa plage : %g", i + 1, (double)v[i]);
+    }
     return ok;
 }
 

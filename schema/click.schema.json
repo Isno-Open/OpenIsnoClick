@@ -63,7 +63,17 @@
             "properties": {
               "call": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
               "args": { "$comment": "Entre le contexte et les résultats : constantes du pilote, ou nombres.", "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^([A-Z][A-Z0-9_]*|[0-9]+|0x[0-9A-F]+)$" } },
-              "gives": { "$comment": "Les mesures (noms de `provides`), dans l'ordre où la fonction les rend.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+              "gives": {
+                "$comment": "Les mesures, dans l'ordre où la fonction les rend, et la plage que la fiche de la puce permet, dans l'unité de la classe. Hors plage, la lecture est refusée : des pilotes officiels rendent 65536 quand la réponse est abîmée.",
+                "type": "array", "minItems": 1,
+                "items": {
+                  "type": "object", "additionalProperties": false, "required": ["name", "range"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "range": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+                  }
+                }
+              },
               "scale": { "$comment": "Pour passer de l'unité du pilote à l'unité imposée par la classe.", "type": "number" }
             }
           }

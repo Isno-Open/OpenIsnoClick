@@ -8,7 +8,7 @@ driver:
   path: clicks/temphum15/lib_temphum15
   commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
   read:
-    - { call: temphum15_get_temp_and_hum, args: ["0xFD"], gives: [temperature, humidity] }
+    - { call: temphum15_get_temp_and_hum, args: ["0xFD"], gives: [{ name: temperature, range: [-40, 125] }, { name: humidity, range: [0, 100] }] }
 chips:
   - { compatible: "sensirion,sht40", bus: i2c, address: 0x44 }
 power: { rail: 3v3, max_ma: 5 }

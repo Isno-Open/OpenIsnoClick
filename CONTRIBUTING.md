@@ -16,7 +16,10 @@ driver:                          # le pilote officiel, à un commit exact de mik
   path: clicks/exemple/lib_exemple
   commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
   read:                          # ses fonctions à appeler, et les mesures qu'elles rendent, dans l'ordre
-    - { call: exemple_get_data, gives: [temperature, humidity] }
+    - call: exemple_get_data
+      gives:                     # avec la plage donnée par la fiche de la puce : hors plage, rien n'est envoyé
+        - { name: temperature, range: [-40, 125] }
+        - { name: humidity, range: [0, 100] }
 chips:
   - { compatible: "fabricant,puce", bus: i2c, address: 0x44 }
 power: { rail: 3v3, max_ma: 5 }  # d'après la fiche de la puce
