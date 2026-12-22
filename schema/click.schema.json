@@ -6,7 +6,7 @@
   "required": ["id", "name", "mpn", "chips", "power", "driver"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*-click$" },
-    "name": { "type": "string", "pattern": "^[^|]{1,39}$" },
+    "name": { "type": "string", "pattern": "^[ -{}~]{1,39}$" },
     "mpn": { "type": "string", "pattern": "^MIKROE-[0-9]+$" },
     "chips": {
       "$comment": "Une seule puce pour l'instant : les tables engendrées et la lecture n'en portent qu'une. Une deuxième est refusée, pas ignorée.",

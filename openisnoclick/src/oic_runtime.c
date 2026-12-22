@@ -234,18 +234,28 @@ static void load(void) {
     s.plugin = NULL;
     s.click = NULL;
 }
+/* Les mesures de la Click en marche ne valent plus rien : le dire tant que sa déclaration est lisible. */
+static void withdraw(void) {
+    if (!s_info_ok) return;
+    for (size_t i = 0; i < s.click->entity_count; i++) s.calls.on_value(s.click, &s.click->entities[i], NAN);
+    portENTER_CRITICAL(&s_mux);
+    s_info_ok = false;
+    portEXIT_CRITICAL(&s_mux);
+}
 static bool store(const char *data, size_t len, void *ctx) { (void)ctx; return !s.stopping && oic_store_write(data, len); }
-static bool fetch(const known_t *k) {
+static bool fetch(known_t *k) {
     char url[sizeof RELEASES + OIC_ID_MAX + 8];
     snprintf(url, sizeof url, RELEASES "%s.oicp", k->id);
+    withdraw();
     set_state(OIC_STATE_FETCHING);
     ESP_LOGI(TAG, "téléchargement du pilote %s", k->id);
     s.plugin = NULL;   /* sa place va être effacée */
     s.click = NULL;
     const bool ok = oic_store_begin(k->size) && s.calls.get(url, store, NULL) && oic_store_end();
     if (ok) load();
-    if (s.click && strcmp(s.click->id, k->id) == 0) return true;
+    if (s.click && strcmp(s.click->id, k->id) == 0) { k->newer = false; return true; }
     ESP_LOGW(TAG, "pilote %s : pas venu entier, ou refusé", k->id);
+    s.index_at = 0;   /* une publication a pu passer entre l'index et le pilote : relire l'index d'abord */
     s.retry_at = esp_timer_get_time() + RETRY_US;
     return false;
 }
@@ -265,10 +275,7 @@ static void run(void) {
 }
 static void lost(void) {
     ESP_LOGW(TAG, "%s ne répond plus", s.click->name);
-    for (size_t i = 0; i < s.click->entity_count; i++) s.calls.on_value(s.click, &s.click->entities[i], NAN);
-    portENTER_CRITICAL(&s_mux);
-    s_info_ok = false;
-    portEXIT_CRITICAL(&s_mux);
+    withdraw();
     set_state(OIC_STATE_MISSING);
 }
 static void search(void) {
@@ -277,7 +284,7 @@ static void search(void) {
     if (!oic_store_slot(&slot)) { set_state(OIC_STATE_NO_ROOM); return; }
     if (!index_ready()) { set_state(OIC_STATE_WAITING); return; }
     for (size_t i = 0; i < s.known_count; i++) {
-        const known_t *k = &s.known[i];
+        known_t *k = &s.known[i];
         if (s.click && strcmp(s.click->id, k->id) == 0 && !k->newer) continue;   /* chargé, et absent : vu plus haut */
         if (k->mask ? !signature(k->address, k->reg, k->mask, k->value)
                     : k->address && !answers(k->address)) continue;
@@ -295,7 +302,6 @@ static void update(void) {
         known_t *k = &s.known[i];
         if (!k->newer || strcmp(k->id, s.click->id) != 0) continue;
         s.plugin->stop();
-        k->newer = false;
         if (fetch(k) && present()) run();
         else set_state(OIC_STATE_WAITING);
         return;

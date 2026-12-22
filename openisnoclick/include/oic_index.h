@@ -7,7 +7,7 @@
 
 #define OIC_ID_MAX      32
 #define OIC_VERSION_MAX 16
-#define OIC_NAME_MAX    64   /* 39 caractères, accents compris */
+#define OIC_NAME_MAX    40   /* 39 caractères ASCII : le schéma n'en permet pas d'autres */
 
 typedef struct {
     char id[OIC_ID_MAX], version[OIC_VERSION_MAX], name[OIC_NAME_MAX];

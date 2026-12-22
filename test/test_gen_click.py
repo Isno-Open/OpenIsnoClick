@@ -127,6 +127,8 @@ class Clicks(Base):
         self.bad(["driver", "commit"], "main", "ne respecte pas")   # une branche bouge : jamais
         self.bad(["period_s"], None, "« period_s »")
         self.bad(["mpn"], "3444", "ne respecte pas")
+        for name in ("é" * 10, "A|B", "x" * 40):   # ce que le lecteur d'index du firmware ne prendrait pas
+            self.bad(["name"], name, "ne respecte pas")
         self.bad(["power", "rail"], "12v", "n'est pas dans")
 
     def test_ambiguous_detection(self):
