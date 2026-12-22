@@ -1,0 +1,251 @@
+/* Voir oic_service.h. */
+#include "oic_service.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "nvs.h"
+
+#define ONLINE         "online"
+#define OFFLINE        "offline"
+#define UNKNOWN        "None"        /* pour Home Assistant : pas de valeur */
+#define MEASURES_MAX   8              /* le schéma en refuse davantage */
+#define NVS_ANNOUNCED  "click_ha"
+#define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_SLUG_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
+#define STATUS_MAX     1800
+#define CATALOG_STEP   2048
+#define CATALOG_STACK  8192           /* une poignée de main TLS */
+
+static const char *TAG = "click";
+static const char *const STATE_NAME[] = {
+    [OIC_STATE_OFF] = "off", [OIC_STATE_MISSING] = "missing", [OIC_STATE_WAITING] = "waiting",
+    [OIC_STATE_NO_ROOM] = "no_room", [OIC_STATE_FETCHING] = "fetching", [OIC_STATE_RUNNING] = "running",
+};
+
+static const oic_service_host_t *s_host;
+/* Les mesures de la Click s_id et le réglage, sous s_mux : écrits et lus par des tâches différentes. */
+static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+static oic_measure_t s_measures[MEASURES_MAX];
+static int s_count;
+static char s_id[OIC_ID_MAX];
+static char s_choice[OIC_ID_MAX] = OIC_NONE;
+static bool s_place_taken;
+
+bool oic_choice_ok(const char *choice) {
+    const size_t n = choice ? strlen(choice) : 0;
+    return n && n < OIC_ID_MAX && strspn(choice, "abcdefghijklmnopqrstuvwxyz0123456789-") == n;
+}
+
+static int measures(oic_measure_t out[MEASURES_MAX]) {
+    portENTER_CRITICAL(&s_mux);
+    const int n = s_count;
+    memcpy(out, s_measures, sizeof s_measures);
+    portEXIT_CRITICAL(&s_mux);
+    return n;
+}
+
+static oic_measure_t measure(const oic_entity_t *e, float value) {
+    oic_measure_t m = { .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
+    oic_slug(e->name, m.slug, sizeof m.slug);
+    strlcpy(m.label, e->label_fr, sizeof m.label);
+    strlcpy(m.label_en, e->label_en, sizeof m.label_en);
+    strlcpy(m.unit, e->unit, sizeof m.unit);
+    strlcpy(m.device_class, e->device_class, sizeof m.device_class);
+    strlcpy(m.state_class, e->state_class, sizeof m.state_class);
+    return m;
+}
+/* Une autre Click : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
+ * pour parties, et Home Assistant oublierait leurs réglages. */
+static void adopt(const oic_click_t *click) {
+    oic_measure_t *all = malloc(sizeof(oic_measure_t[MEASURES_MAX]));
+    if (!all) return;   /* la prochaine mesure réessaiera */
+    const int n = click->entity_count < MEASURES_MAX ? (int)click->entity_count : MEASURES_MAX;
+    for (int i = 0; i < n; i++) all[i] = measure(&click->entities[i], NAN);
+    portENTER_CRITICAL(&s_mux);
+    memcpy(s_measures, all, sizeof(oic_measure_t[n]));
+    s_count = n;
+    strlcpy(s_id, click->id, sizeof s_id);
+    portEXIT_CRITICAL(&s_mux);
+    free(all);
+}
+
+static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) {
+    if (strcmp(s_id, click->id) != 0) adopt(click);   /* seule cette tâche change s_id pendant qu'une Click tourne */
+    const oic_measure_t m = measure(e, value);
+    int i = 0;
+    portENTER_CRITICAL(&s_mux);
+    while (i < s_count && strcmp(s_measures[i].slug, m.slug) != 0) i++;
+    const bool known = i < s_count, news = known && isnan(s_measures[i].value) != isnan(value);
+    if (known) s_measures[i].value = value;
+    portEXIT_CRITICAL(&s_mux);
+    if (!known) return;
+    /* Apparue ou disparue : l'annonce complète, par le firmware. Sinon, la seule mesure. */
+    if (news) { s_host->announce_soon(); return; }
+    oic_box_t box;
+    char topic[OIC_TOPIC_MAX], text[OIC_TEXT_MAX];
+    if (isnan(value) || !s_host->box(&box) || !oic_ha_topic(&box, m.slug, topic, sizeof topic)) return;
+    oic_value_text(&m, text, sizeof text);
+    s_host->publish(topic, text);
+}
+static void on_change(void) {
+    if (oic_state() == OIC_STATE_FETCHING) {   /* une autre version du pilote peut déclarer d'autres mesures */
+        portENTER_CRITICAL(&s_mux);
+        s_id[0] = 0;
+        portEXIT_CRITICAL(&s_mux);
+    }
+    s_host->announce_soon();
+}
+
+void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken) {
+    static oic_host_calls_t calls = { .on_value = on_value, .on_change = on_change };
+    if (!oic_choice_ok(choice)) choice = OIC_AUTO;
+    if (s_host && !strcmp(choice, s_choice) && place_taken == s_place_taken) return;
+    oic_stop();
+    s_host = host;
+    calls.get = host->get;
+    portENTER_CRITICAL(&s_mux);
+    s_count = 0;
+    s_id[0] = 0;
+    strlcpy(s_choice, choice, sizeof s_choice);
+    s_place_taken = place_taken;
+    portEXIT_CRITICAL(&s_mux);
+    if (!place_taken && strcmp(choice, OIC_NONE) != 0) {
+        const esp_err_t e = oic_start(choice, &calls);
+        if (e != ESP_OK && e != ESP_ERR_NOT_SUPPORTED) ESP_LOGE(TAG, "%s : %s", choice, esp_err_to_name(e));
+    }
+    host->announce_soon();
+}
+
+/* Ce que Home Assistant connaît déjà. */
+static void announced_load(char *list) {
+    nvs_handle_t h;
+    size_t n = ANNOUNCED_MAX;
+    list[0] = 0;
+    if (nvs_open(s_host->nvs_namespace, NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_str(h, NVS_ANNOUNCED, list, &n) != ESP_OK) list[0] = 0;
+    nvs_close(h);
+}
+static void announced_save(const char *list) {
+    nvs_handle_t h;
+    if (nvs_open(s_host->nvs_namespace, NVS_READWRITE, &h) != ESP_OK) return;
+    if (list[0]) nvs_set_str(h, NVS_ANNOUNCED, list);
+    else nvs_erase_key(h, NVS_ANNOUNCED);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+typedef struct {
+    oic_box_t box;
+    oic_info_t info;
+    oic_measure_t m[MEASURES_MAX];
+    char topic[OIC_TOPIC_MAX], config[OIC_CONFIG_MAX], text[OIC_TEXT_MAX], slug[OIC_SLUG_MAX], before[ANNOUNCED_MAX], after[ANNOUNCED_MAX];
+} announce_t;
+
+void oic_service_announce(void) {
+    announce_t *a = s_host ? calloc(1, sizeof *a) : NULL;   /* sans mémoire, Home Assistant garde l'annonce d'avant */
+    if (!a || !s_host->box(&a->box)) { free(a); return; }
+    announced_load(a->before);
+    const int n = measures(a->m);
+    const bool running = oic_info(&a->info) && n > 0;
+    /* Effacer une annonce fait oublier à Home Assistant les réglages de l'entité : seulement si l'utilisateur a retiré
+     * la Click, ou si une AUTRE est branchée. Débranchée, elle devient indisponible. */
+    const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE);
+    for (int i = 0; running && i < n; i++) {
+        if (!oic_ha_config_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)
+            || !oic_ha_config(&a->box, a->info.name, a->info.mpn, &a->m[i], a->config, sizeof a->config)
+            || !oic_list_add(a->after, sizeof a->after, a->m[i].slug)) continue;
+        s_host->publish(a->topic, a->config);
+    }
+    if (running || removed) {
+        for (const char *at = a->before; oic_list_next(&at, a->slug, sizeof a->slug);) {
+            if (oic_list_has(a->after, a->slug)) continue;
+            const bool gone = oic_ha_config_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
+                              && oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "");
+            if (!gone) oic_list_add(a->after, sizeof a->after, a->slug);   /* à refaire */
+        }
+        if (strcmp(a->before, a->after) != 0) announced_save(a->after);
+    }
+    /* Un boîtier qui n'a jamais eu de Click ne publie rien. */
+    if ((running || a->before[0]) && oic_ha_topic(&a->box, NULL, a->topic, sizeof a->topic))
+        s_host->publish(a->topic, removed ? "" : running ? ONLINE : OFFLINE);
+    for (int i = 0; running && i < n; i++) {
+        if (!oic_ha_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)) continue;
+        if (isnan(a->m[i].value)) strcpy(a->text, UNKNOWN);   /* l'ancienne valeur, retenue par le broker, ne vaut plus */
+        else oic_value_text(&a->m[i], a->text, sizeof a->text);
+        s_host->publish(a->topic, a->text);
+    }
+    free(a);
+}
+
+char *oic_service_status_json(void) {
+    oic_measure_t *m = malloc(sizeof(oic_measure_t[MEASURES_MAX]));
+    oic_json_t j = { malloc(STATUS_MAX), STATUS_MAX, 0 };
+    oic_info_t info;
+    if (!m || !j.out) { free(m); free(j.out); return NULL; }
+    const int n = measures(m);
+    const bool running = oic_info(&info);
+    bool first = true;
+    oic_json_raw(&j, "{");
+    oic_json_field(&j, "choice", s_choice);
+    oic_json_field(&j, "state", STATE_NAME[oic_state()]);
+    if (running) { oic_json_field(&j, "id", info.id); oic_json_field(&j, "name", info.name); }
+    oic_json_raw(&j, ",\"values\":[");
+    for (int i = 0; running && i < n; i++) {
+        char text[OIC_TEXT_MAX];
+        if (isnan(m[i].value)) continue;
+        oic_value_text(&m[i], text, sizeof text);
+        oic_json_raw(&j, first ? "{" : ",{");
+        first = false;
+        oic_json_field(&j, "label", m[i].label);
+        oic_json_field(&j, "label_en", m[i].label_en);
+        oic_json_field(&j, "value", text);
+        oic_json_field(&j, "unit", m[i].unit);
+        oic_json_raw(&j, "}");
+    }
+    oic_json_raw(&j, "]}");
+    free(m);
+    if (oic_json_ok(&j)) return j.out;
+    free(j.out);
+    return NULL;
+}
+
+/* Les écrans se choisissent autrement tant que les pilotes d'écran ne se chargent pas : le firmware ajoute le sien. */
+typedef struct { oic_json_t j; bool first, full; SemaphoreHandle_t done; bool ok; } catalog_t;
+static void add_offer(const oic_offer_t *o, void *ctx) {
+    catalog_t *c = ctx;
+    if (o->display || c->full) return;
+    if (c->j.cap - c->j.used < sizeof(oic_offer_t) * 2) {
+        char *grown = realloc(c->j.out, c->j.cap + CATALOG_STEP);
+        if (!grown) { c->full = true; return; }
+        c->j.out = grown;
+        c->j.cap += CATALOG_STEP;
+    }
+    oic_json_raw(&c->j, c->first ? "{" : ",{");
+    c->first = false;
+    oic_json_field(&c->j, "id", o->id);
+    oic_json_field(&c->j, "name", o->name);
+    oic_json_raw(&c->j, "}");
+}
+static void catalog_task(void *arg) {
+    catalog_t *c = arg;
+    oic_json_raw(&c->j, "{\"clicks\":[");
+    c->ok = oic_each_offer(s_host->get, add_offer, c);
+    oic_json_raw(&c->j, "]}");
+    c->ok = c->ok && oic_json_ok(&c->j);
+    xSemaphoreGive(c->done);
+    vTaskDelete(NULL);
+}
+char *oic_service_catalog_json(void) {
+    if (!s_host) return NULL;
+    catalog_t c = { .j = { malloc(CATALOG_STEP), CATALOG_STEP, 0 }, .first = true, .done = xSemaphoreCreateBinary() };
+    if (c.j.out && c.done && xTaskCreate(catalog_task, "click_cat", CATALOG_STACK, &c, 3, NULL) == pdPASS) xSemaphoreTake(c.done, portMAX_DELAY);
+    if (c.done) vSemaphoreDelete(c.done);
+    if (c.ok) return c.j.out;
+    free(c.j.out);
+    return NULL;
+}

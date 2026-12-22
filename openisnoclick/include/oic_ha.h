@@ -1,0 +1,54 @@
+#pragma once
+/* Ce qu'une Click dit à Home Assistant et à l'interface d'un firmware, en texte : topics, annonces MQTT, JSON.
+ * Unité pure, essayée sur PC (test/ha). */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define OIC_TOPIC_MAX   160
+#define OIC_CONFIG_MAX  1100
+#define OIC_TEXT_MAX    24
+#define OIC_SLUG_MAX    24
+
+/* Le boîtier, tel que son firmware le nomme déjà dans MQTT et dans Home Assistant. */
+typedef struct {
+    char base[96];           /* ses topics : « openprofalux/salon ». Les mesures vont dans <base>/click/<mesure> */
+    char availability[128];  /* le topic où il dit online ou offline */
+    char uid[48];            /* début des identifiants uniques, sans espace ni accent : « openprofalux_salon » */
+    char via_device[48];     /* l'identifiant de l'appareil auquel la Click se rattache */
+    char label[64];          /* son nom affiché */
+} oic_box_t;
+
+/* Une mesure, recopiée de la déclaration que porte le pilote : celle-ci disparaît quand on en charge un autre. */
+typedef struct {
+    char slug[OIC_SLUG_MAX];   /* le nom sans « click. », bon pour un topic et un identifiant */
+    char label[48], label_en[48], unit[12], device_class[32], state_class[20];
+    uint8_t precision;
+    bool diagnostic;
+    float value;               /* NAN : pas de mesure */
+} oic_measure_t;
+
+/* Du JSON écrit au fil de l'eau. `used` va au-delà de `cap` quand ça ne tient pas. */
+typedef struct { char *out; size_t cap, used; } oic_json_t;
+void oic_json_raw(oic_json_t *j, const char *text);
+void oic_json_str(oic_json_t *j, const char *text);                       /* entre guillemets, échappé */
+void oic_json_field(oic_json_t *j, const char *key, const char *value);   /* "clef":"valeur", virgule devant s'il le faut */
+bool oic_json_ok(const oic_json_t *j);
+
+/* « click.illuminance » donne « illuminance » ; un point au milieu devient un tiret bas. */
+void oic_slug(const char *entity_name, char *out, size_t cap);
+/* La valeur à la précision déclarée. */
+void oic_value_text(const oic_measure_t *m, char *out, size_t cap);
+/* <base>/click/<slug> ; slug NULL : <base>/click/status, où la Click dit online ou offline. Faux si ça ne tient pas. */
+bool oic_ha_topic(const oic_box_t *box, const char *slug, char *out, size_t cap);
+/* Le topic de découverte de Home Assistant pour cette mesure. */
+bool oic_ha_config_topic(const oic_box_t *box, const char *slug, char *out, size_t cap);
+/* L'annonce. La Click est un appareil rattaché au boîtier ; la mesure est indisponible si le boîtier OU la Click ne
+ * répond plus. Faux si ça ne tient pas. */
+bool oic_ha_config(const oic_box_t *box, const char *click_name, const char *click_mpn, const oic_measure_t *m, char *out, size_t cap);
+/* La liste des mesures annoncées, « humidity,temperature » : Home Assistant retient les annonces, il faut savoir
+ * effacer celles d'une Click partie, même après un redémarrage. */
+bool oic_list_has(const char *list, const char *slug);
+bool oic_list_add(char *list, size_t cap, const char *slug);
+/* Le premier de la liste à partir de *at, qui avance. Faux : fini. */
+bool oic_list_next(const char **at, char *slug, size_t cap);

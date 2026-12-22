@@ -95,6 +95,11 @@ class Tools(unittest.TestCase):
         enum = re.search(r"typedef enum \{([^}]*)\} oic_pin_t;", h).group(1)
         self.assertEqual([n.lower() for n in re.findall(r"OIC_PIN_(\w+)", enum)], [*g.PINS, "count"])
 
+    def test_slug_length_agrees(self):
+        h = (ROOT / "openisnoclick" / "include" / "oic_ha.h").read_text()
+        self.assertEqual(int(re.search(r"#define OIC_SLUG_MAX\s+(\d+)", h).group(1)) - 1, g.SLUG_MAX)
+        self.assertIn("char label[%d], label_en[%d]" % ((g.LABEL_MAX + 1,) * 2), h)
+
     def test_index_and_contract_agree(self):
         """Le firmware demande l'index de son contrat, sous le nom qu'on publie."""
         abi = re.search(r"#define OIC_PLUGIN_ABI\s+(\d+)u", (ROOT / "plugin" / "oic_plugin.h").read_text()).group(1)
