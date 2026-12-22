@@ -11,8 +11,8 @@
 
 #define RELEASES "https://github.com/Isno-Open/OpenIsnoClick/releases/latest/download/"
 /* Un index par contrat : une Click publiée pour un firmware plus récent n'y est pas. */
-#define INDEX_URL RELEASES "index-2.txt"
-_Static_assert(OIC_PLUGIN_ABI == 2, "INDEX_URL suit le contrat");
+#define INDEX_URL RELEASES "index-3.txt"
+_Static_assert(OIC_PLUGIN_ABI == 3, "INDEX_URL suit le contrat");
 
 typedef struct { oic_on_offer_t on_offer; void *ctx; } filter_t;
 static void keep_fitting(const oic_offer_t *o, void *ctx) {
@@ -38,12 +38,14 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) { (void)id; (
 void oic_stop(void) {}
 void oic_network_ready(void) {}
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
+bool oic_order(uint32_t entity, float value) { (void)entity; (void)value; return false; }
 bool oic_info(oic_info_t *out) { (void)out; return false; }
 
 #else
 
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
@@ -67,6 +69,12 @@ static const char *TAG = "click";
 #define READ_FAILS_MAX   3
 /* Une Click absente se cherche plus souvent qu'elle ne se lit : on vient sans doute de l'enfoncer. */
 #define SEARCH_PERIOD_MS 5000
+/* Une Click qui ne fait que recevoir des ordres : le temps entre deux « es-tu toujours là ? ». */
+#define PRESENCE_MS      60000
+/* Le PWM des pilotes : les derniers du LEDC, les firmwares prennent leurs LED depuis les premiers. */
+#define PWM_TIMER        LEDC_TIMER_3
+#define PWM_CHANNEL      LEDC_CHANNEL_7
+#define PWM_BITS         LEDC_TIMER_10_BIT
 #define RETRY_US         (60 * 1000000ll)              /* index ou pilote pas venu : une minute avant de redemander */
 #define INDEX_LIFE_US    (24 * 3600 * 1000000ll)       /* l'index se relit chaque jour : Click et versions nouvelles */
 
@@ -88,12 +96,16 @@ static struct {
     bool spi_bus;
     spi_device_handle_t spi;
     uint32_t pins_used;
+    int pwm_pin;                       /* oic_pin_t, -1 : aucun. Un seul à la fois, comme sur le mikroBUS */
+    uint32_t pwm_hz;
+    float orders[VALUES_MAX];          /* demandés, sous s_mux ; NAN : rien à faire */
+    float done_orders[VALUES_MAX];     /* en vigueur ; seule la tâche y touche */
     TaskHandle_t task;
     SemaphoreHandle_t done, wake;      /* wake : un arrêt demandé, ou le réseau arrivé */
     volatile bool stopping, online;
     volatile oic_state_t state;
 } s;
-/* La Click en marche, pour les autres tâches : la déclaration d'origine disparaît avec son pilote. */
+/* La Click en marche, et les ordres qu'elle attend, pour les autres tâches : la déclaration d'origine disparaît avec son pilote. */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static oic_info_t s_info;
 static bool s_info_ok;
@@ -157,7 +169,26 @@ static void h_pin_output(oic_pin_t p, bool level) {
 }
 static void h_pin_input(oic_pin_t p) { pin(p, GPIO_MODE_INPUT); s.pins_used &= ~(1u << p); }
 static bool h_pin_read(oic_pin_t p) { return (unsigned)p < OIC_PIN_COUNT && GPIOS[p] >= 0 && gpio_get_level(GPIOS[p]); }
-static const oic_host_t HOST = { OIC_PLUGIN_ABI, h_i2c, h_spi_setup, h_spi, h_pin_output, h_pin_input, h_pin_read, h_delay_us };
+static bool h_pwm(oic_pin_t p, uint32_t hz, float duty) {
+    if ((unsigned)p >= OIC_PIN_COUNT || GPIOS[p] < 0 || (s.pwm_pin >= 0 && s.pwm_pin != (int)p)) return false;
+    if (!hz) {
+        if (s.pwm_pin == (int)p) { ledc_stop(LEDC_LOW_SPEED_MODE, PWM_CHANNEL, 0); s.pwm_pin = -1; s.pwm_hz = 0; }
+        s.pins_used &= ~(1u << p);   /* le LEDC tenait la broche : la reprendre */
+        h_pin_output(p, false);
+        return true;
+    }
+    if (s.pwm_pin < 0 || s.pwm_hz != hz) {
+        const ledc_timer_config_t t = { .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = PWM_BITS, .timer_num = PWM_TIMER, .freq_hz = hz, .clk_cfg = LEDC_AUTO_CLK };
+        const ledc_channel_config_t c = { .gpio_num = GPIOS[p], .speed_mode = LEDC_LOW_SPEED_MODE, .channel = PWM_CHANNEL, .timer_sel = PWM_TIMER };
+        if (ledc_timer_config(&t) != ESP_OK || ledc_channel_config(&c) != ESP_OK) return false;
+        s.pwm_pin = p;
+        s.pwm_hz = hz;
+        s.pins_used |= 1u << p;
+    }
+    const uint32_t top = 1u << PWM_BITS;
+    return ledc_set_duty(LEDC_LOW_SPEED_MODE, PWM_CHANNEL, (uint32_t)(duty * (float)top + 0.5f)) == ESP_OK && ledc_update_duty(LEDC_LOW_SPEED_MODE, PWM_CHANNEL) == ESP_OK;
+}
+static const oic_host_t HOST = { OIC_PLUGIN_ABI, h_i2c, h_spi_setup, h_spi, h_pin_output, h_pin_input, h_pin_read, h_delay_us, h_pwm };
 
 /* --- Reconnaître ------------------------------------------------------------------------------------- */
 
@@ -230,7 +261,7 @@ static void load(void) {
     s.click = NULL;
     if (!oic_store_slot(&slot) || oic_loader_open(slot, NULL, &HOST, &s.plugin, &s.click) != ESP_OK) return;
     const oic_plugin_t *p = s.plugin;
-    if (p->kind == OIC_KIND_SENSOR && p->start && p->read && p->stop && s.click->entity_count <= VALUES_MAX) return;
+    if (p->kind == OIC_KIND_SENSOR && p->start && p->stop && (p->read || p->write) && s.click->entity_count <= VALUES_MAX) return;
     s.plugin = NULL;
     s.click = NULL;
 }
@@ -270,8 +301,29 @@ static void run(void) {
     strlcpy(s_info.name, s.click->name, sizeof s_info.name);
     strlcpy(s_info.mpn, s.click->mpn, sizeof s_info.mpn);
     s_info_ok = true;
+    for (int i = 0; i < VALUES_MAX; i++) { s.orders[i] = NAN; s.done_orders[i] = 0; }   /* un ordre d'avant ne vaut plus */
     portEXIT_CRITICAL(&s_mux);
     set_state(OIC_STATE_RUNNING);
+    for (size_t i = 0; i < s.click->entity_count; i++)   /* le pilote démarre tout éteint : le dire */
+        if (oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], 0);
+}
+/* Les ordres reçus : le dernier de chaque entité. Raté, l'état annoncé reste celui d'avant. */
+static void obey(void) {
+    for (size_t i = 0; s.plugin->write && i < s.click->entity_count; i++) {
+        portENTER_CRITICAL(&s_mux);
+        const float v = s.orders[i];
+        s.orders[i] = NAN;
+        portEXIT_CRITICAL(&s_mux);
+        if (isnan(v)) continue;
+        if (s.plugin->write((uint32_t)i, v)) s.done_orders[i] = v;
+        else ESP_LOGW(TAG, "%s : ordre refusé", s.click->entities[i].name);
+        s.calls.on_value(s.click, &s.click->entities[i], s.done_orders[i]);
+    }
+}
+/* Mettre à jour un pilote éteint ce qu'il commande : jamais pendant que quelque chose marche. */
+static bool all_off(void) {
+    for (size_t i = 0; i < s.click->entity_count; i++) if (s.done_orders[i] != 0) return false;
+    return true;
 }
 static void lost(void) {
     ESP_LOGW(TAG, "%s ne répond plus", s.click->name);
@@ -297,7 +349,7 @@ static void search(void) {
 }
 /* Une version plus récente du pilote en marche ? Prise aussitôt ; ratée, la recherche la reprend. */
 static void update(void) {
-    if (!index_ready() || !s.online || esp_timer_get_time() < s.retry_at) return;
+    if (!all_off() || !index_ready() || !s.online || esp_timer_get_time() < s.retry_at) return;
     for (size_t i = 0; i < s.known_count; i++) {
         known_t *k = &s.known[i];
         if (!k->newer || strcmp(k->id, s.click->id) != 0) continue;
@@ -312,19 +364,25 @@ static void task(void *arg) {
     (void)arg;
     float values[VALUES_MAX];
     int fails = 0;
+    int64_t read_at = 0;   /* un ordre réveille la tâche : il n'avance pas la prochaine lecture */
     load();
     while (!s.stopping) {
-        if (s.state != OIC_STATE_RUNNING) { search(); fails = 0; }
+        if (s.state != OIC_STATE_RUNNING) { search(); fails = 0; read_at = 0; }
         else update();
-        if (s.state == OIC_STATE_RUNNING) {
-            if (s.plugin->read(values)) {
+        if (s.state == OIC_STATE_RUNNING) obey();
+        const int64_t period_us = s.state != OIC_STATE_RUNNING ? 0 : s.plugin->read ? s.click->period_s * 1000000ll : PRESENCE_MS * 1000ll;
+        if (s.state == OIC_STATE_RUNNING && esp_timer_get_time() >= read_at) {
+            read_at = esp_timer_get_time() + period_us;
+            if (s.plugin->read ? s.plugin->read(values) : !s.click->i2c_address || answers(s.click->i2c_address)) {
                 fails = 0;
-                for (size_t i = 0; i < s.click->entity_count; i++) s.calls.on_value(s.click, &s.click->entities[i], values[i]);
+                for (size_t i = 0; s.plugin->read && i < s.click->entity_count; i++)
+                    if (!oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], values[i]);
             } else if (++fails >= READ_FAILS_MAX) {
                 lost();
             }
         }
-        xSemaphoreTake(s.wake, pdMS_TO_TICKS(s.state == OIC_STATE_RUNNING ? s.click->period_s * 1000u : SEARCH_PERIOD_MS));
+        const int64_t left_ms = s.state == OIC_STATE_RUNNING ? (read_at - esp_timer_get_time()) / 1000 : SEARCH_PERIOD_MS;
+        xSemaphoreTake(s.wake, pdMS_TO_TICKS(left_ms > 0 ? left_ms : 1));
     }
     if (s.state == OIC_STATE_RUNNING) s.plugin->stop();
     xSemaphoreGive(s.done);
@@ -337,6 +395,7 @@ static void release(void) {
     if (s.i2c) i2c_del_master_bus(s.i2c);
     if (s.spi) spi_bus_remove_device(s.spi);
     if (s.spi_bus) spi_bus_free(s.spi_host);
+    if (s.pwm_pin >= 0) ledc_stop(LEDC_LOW_SPEED_MODE, PWM_CHANNEL, 0);
     for (int p = 0; p < OIC_PIN_COUNT; p++) if (s.pins_used & 1u << p) gpio_reset_pin(GPIOS[p]);
     forget_index();
     if (s.done) vSemaphoreDelete(s.done);
@@ -345,6 +404,7 @@ static void release(void) {
     s_info_ok = false;
     portEXIT_CRITICAL(&s_mux);
     memset(&s, 0, sizeof s);
+    s.pwm_pin = -1;
     s.online = online;
 }
 
@@ -360,6 +420,7 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) {
     if (!id || strlen(id) >= sizeof s.wanted || !calls->get || !calls->on_value) return ESP_ERR_INVALID_ARG;
     oic_stop();
     strcpy(s.wanted, id);
+    s.pwm_pin = -1;
     s.calls = *calls;
     s.state = OIC_STATE_MISSING;
     esp_err_t e = ESP_OK;
@@ -379,6 +440,14 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) {
 void oic_network_ready(void) {
     s.online = true;
     if (s.state == OIC_STATE_WAITING && s.wake) xSemaphoreGive(s.wake);
+}
+bool oic_order(uint32_t entity, float value) {
+    portENTER_CRITICAL(&s_mux);
+    const bool ok = s_info_ok && entity < VALUES_MAX && !isnan(value);
+    if (ok) s.orders[entity] = value;
+    portEXIT_CRITICAL(&s_mux);
+    if (ok) xSemaphoreGive(s.wake);
+    return ok;
 }
 oic_state_t oic_state(void) { return s.state; }
 bool oic_info(oic_info_t *out) {

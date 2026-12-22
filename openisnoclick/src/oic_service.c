@@ -17,7 +17,7 @@
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
 #define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_SLUG_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
-#define STATUS_MAX     1800
+#define STATUS_MAX     2400
 #define CATALOG_STEP   2048
 #define CATALOG_STACK  8192           /* une poignée de main TLS */
 
@@ -50,7 +50,7 @@ static int measures(oic_measure_t out[MEASURES_MAX]) {
 }
 
 static oic_measure_t measure(const oic_entity_t *e, float value) {
-    oic_measure_t m = { .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
+    oic_measure_t m = { .kind = e->kind, .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
     oic_slug(e->name, m.slug, sizeof m.slug);
     strlcpy(m.label, e->label_fr, sizeof m.label);
     strlcpy(m.label_en, e->label_en, sizeof m.label_en);
@@ -91,6 +91,25 @@ static void on_value(const oic_click_t *click, const oic_entity_t *e, float valu
     if (isnan(value) || !s_host->box(&box) || !oic_ha_topic(&box, m.slug, topic, sizeof topic)) return;
     oic_value_text(&m, text, sizeof text);
     s_host->publish(topic, text);
+}
+static bool order(const char *slug, const char *data, size_t len) {
+    int i = 0;
+    uint32_t kind = OIC_KIND_NUMBER;
+    float value;
+    portENTER_CRITICAL(&s_mux);
+    while (i < s_count && strcmp(s_measures[i].slug, slug) != 0) i++;
+    if (i < s_count) kind = s_measures[i].kind;
+    const bool known = i < s_count && s_id[0];
+    portEXIT_CRITICAL(&s_mux);
+    return known && oic_ha_order_value(kind, data, len, &value) && oic_order((uint32_t)i, value);
+}
+bool oic_service_order(const char *slug, const char *value) { return order(slug, value, strlen(value)); }
+bool oic_service_message(const char *topic, size_t topic_len, const char *data, size_t len) {
+    oic_box_t box;
+    char slug[OIC_SLUG_MAX];
+    if (!s_host || !s_host->box(&box) || !oic_ha_order_slug(&box, topic, topic_len, slug, sizeof slug)) return false;
+    if (!order(slug, data, len)) ESP_LOGW(TAG, "ordre refusé : %s", slug);
+    return true;
 }
 static void on_change(void) {
     if (oic_state() == OIC_STATE_FETCHING) {   /* une autre version du pilote peut déclarer d'autres mesures */
@@ -156,7 +175,7 @@ void oic_service_announce(void) {
      * la Click, ou si une AUTRE est branchée. Débranchée, elle devient indisponible. */
     const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE);
     for (int i = 0; running && i < n; i++) {
-        if (!oic_ha_config_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)
+        if (!oic_ha_config_topic(&a->box, oic_ha_component(a->m[i].kind), a->m[i].slug, a->topic, sizeof a->topic)
             || !oic_ha_config(&a->box, a->info.name, a->info.mpn, &a->m[i], a->config, sizeof a->config)
             || !oic_list_add(a->after, sizeof a->after, a->m[i].slug)) continue;
         s_host->publish(a->topic, a->config);
@@ -164,8 +183,10 @@ void oic_service_announce(void) {
     if (running || removed) {
         for (const char *at = a->before; oic_list_next(&at, a->slug, sizeof a->slug);) {
             if (oic_list_has(a->after, a->slug)) continue;
-            const bool gone = oic_ha_config_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
-                              && oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "");
+            bool gone = true;   /* sa nature n'est pas retenue : effacée sous toutes celles qu'elle a pu avoir */
+            for (int k = 0; oic_ha_component_at(k); k++)
+                gone = oic_ha_config_topic(&a->box, oic_ha_component_at(k), a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "") && gone;
+            gone = gone && oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "");
             if (!gone) oic_list_add(a->after, sizeof a->after, a->slug);   /* à refaire */
         }
         if (strcmp(a->before, a->after) != 0) announced_save(a->after);
@@ -205,6 +226,10 @@ char *oic_service_status_json(void) {
         oic_json_field(&j, "label_en", m[i].label_en);
         oic_json_field(&j, "value", text);
         oic_json_field(&j, "unit", m[i].unit);
+        if (oic_takes_orders(m[i].kind)) {
+            oic_json_field(&j, "order", m[i].slug);
+            oic_json_field(&j, "kind", oic_ha_component(m[i].kind));
+        }
         oic_json_raw(&j, "}");
     }
     oic_json_raw(&j, "]}");

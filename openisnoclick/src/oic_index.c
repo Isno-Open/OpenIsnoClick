@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HEAD "OIC-INDEX 1"
+#define HEAD "OIC-INDEX 2"
 #define SEPARATOR '|'
 
 void oic_index_begin(oic_index_t *ix, oic_on_offer_t on_offer, void *ctx) {
@@ -49,7 +49,7 @@ static bool parse(char *line, oic_offer_t *o) {
     uint32_t address, reg, mask, value, ma;
     memset(o, 0, sizeof *o);
     if (!text(&line, o->id, sizeof o->id) || !text(&line, o->version, sizeof o->version) || !number(&line, UINT32_MAX, &o->abi)
-        || !number(&line, UINT32_MAX, &o->size) || !either(&line, "sensor", "display", &o->display) || !number(&line, 0x7F, &address)
+        || !number(&line, UINT32_MAX, &o->size) || !either(&line, "entities", "display", &o->display) || !number(&line, 0x7F, &address)
         || !number(&line, UINT8_MAX, &reg) || !number(&line, UINT16_MAX, &mask) || !number(&line, UINT16_MAX, &value)
         || !either(&line, "3v3", "5v", &o->rail_5v) || !number(&line, UINT16_MAX, &ma) || !number(&line, UINT32_MAX, &o->pins)
         || !text(&line, o->name, sizeof o->name)) return false;

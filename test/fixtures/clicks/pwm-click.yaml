@@ -1,0 +1,18 @@
+# Pour les essais seulement, jamais publiée : une lumière commandée par un PWM, de 0 à 1.
+id: pwm-click
+name: Essai PWM
+mpn: MIKROE-5
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/leddriver/lib_leddriver
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
+  write:
+    - { sets: light, level: { call: leddriver_set_duty_cycle, args: [VALUE] }, max: 1 }
+chips:
+  - { compatible: "essai,pwm", bus: pins }
+pins:
+  pwm: { role: brightness, initial: pwm }
+power: { rail: 5v, max_ma: 100 }
+provides:
+  - { name: light, kind: light, label: { fr: Lumière, en: Light } }

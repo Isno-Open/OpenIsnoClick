@@ -28,8 +28,29 @@ provides:
 
 Selon le pilote, `read` prend aussi `args` (les paramètres entre le contexte et les résultats) et `scale` (pour passer à l'unité imposée, comme les hPa pour une pression).
 
+**Une carte qui commande** (relais, lumière, sortie) remplace `read` par `write`, ou a les deux. Ses entités sont des `switch` (marche, arrêt), des `light` ou des `level` (0 à 100 %) :
+
+```yaml
+driver:
+  # version, repo, path, commit : comme plus haut
+  write:
+    - sets: relay_1                          # marche et arrêt : deux appels
+      on:  { call: relay_set_state, args: [RELAY_NUM_1, RELAY_STATE_ON] }
+      off: { call: relay_set_state, args: [RELAY_NUM_1, RELAY_STATE_OFF] }
+    - { sets: lamp, level: { call: exemple_set_duty_cycle, args: [VALUE] }, max: 1 }   # VALUE va de 0 à max
+chips:
+  - { compatible: "fabricant,puce", bus: pins }   # pins : pas de bus, seulement les broches ci-dessous
+pins:
+  pwm: { role: relay_1, initial: low }
+provides:
+  - { name: relay_1, kind: switch, label: { fr: Relais 1, en: Relay 1 } }
+  - { name: lamp, kind: light, label: { fr: Lampe, en: Lamp } }
+```
+
+Tout s'éteint au démarrage et à l'arrêt, et la CI le vérifie. Une carte qui commande quelque chose se choisit toujours à la main : elle n'a pas de `signature`. Vérifiez sur une vraie carte que « marche » allume bien : la CI voit que les deux ordres diffèrent, pas lequel ferme le contact.
+
 **Ce que la CI ne voit pas** : elle n'a pas la carte. Elle vérifie que le pilote parle à la bonne adresse, se tait quand la carte manque et ne bloque rien, pas que la mesure est juste. Après un essai réel, ajoutez `tested_on: "votre carte"` ; sans lui, la publication écrit « pas encore essayé sur une vraie carte ».
 
 **Mettre à jour un pilote** : changez `commit` et montez `version`.
 
-**Cas particuliers** : un écran, ou un capteur dont le pilote officiel ne suffit pas, apporte sa propre colle `clicks/<id>.c`, avec `test/plugin/<id>.c` et `test/plugin/<id>.mutations.sh`. Modèles : `oled-c-click` et `ambient6-click`. L'UART, l'analogique et les Click à plusieurs puces ne sont pas encore pris en charge.
+**Cas particuliers** : un écran, ou un capteur dont le pilote officiel ne suffit pas, apporte sa propre colle `clicks/<id>.c`, avec `test/plugin/<id>.c` et `test/plugin/<id>.mutations.sh`. Modèles : `oled-c-click` et `ambient6-click`. L'UART, l'analogique, le 1-Wire et les Click à plusieurs puces ne sont pas encore pris en charge.

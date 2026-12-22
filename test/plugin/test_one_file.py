@@ -48,7 +48,7 @@ class OneFile(unittest.TestCase):
         self.assertIn(needle, str(ctx.exception))
 
     def test_yaml_alone_is_enough(self):
-        for name in ("args-click", "floats-click"):
+        for name in ("args-click", "floats-click", "relay-click", "dimmer-click", "pwm-click"):
             code, text = self.attempt(name)
             self.assertEqual(code, 0, text)
             self.assertIn(name + " : OK", text)
@@ -71,6 +71,41 @@ class OneFile(unittest.TestCase):
         self.fails("écrit plus de 2", "floats-click", spoil=[("    float v0[1]", "    values[2] = 1;\n    float v0[1]")])
         self.fails("pas rendue", "floats-click", spoil=[("values[1] = v1[0] * 1.0f;", "(void)v1;")])
         self.fails("attend sans fin", "floats-click", spoil=[("    float v0[1]", "    while (1) Delay_ms(1);\n    float v0[1]")])
+
+    def test_orders_can_fail(self):
+        first = "case 0: if (value != 0) { relay_set_state(&s_click, RELAY_NUM_1, RELAY_STATE_ON); }"
+        self.fails("font la même chose", "relay-click", spoil=[(first, first.replace("STATE_ON", "STATE_OFF"))])
+        self.fails("ne démarre jamais", "relay-click", spoil=[("case 1:", "case 7:")])
+        self.fails("n'est pas éteinte au démarrage", "relay-click", spoil=[("    if (!write_value(1, 0)) return false;", "    if (!write_value(1, 1)) return false;")])
+        self.fails("n'éteint pas tout", "relay-click", spoil=[("    write_value(0, 0);\n", "")])
+        self.fails("ne fait rien", "relay-click", spoil=[("relay_set_state(&s_click, RELAY_NUM_2, RELAY_STATE_ON);", ";")])
+        self.fails("la moitié ne change rien", "dimmer-click", spoil=[("(uint32_t)(0.5f + value)", "value > 0 ? 31 : 0")])
+        self.fails("carte débranchée", "dimmer-click", spoil=[("    }\n    return !mikrosdk_failed();\n}\n\nstatic bool start", "    }\n    return true;\n}\n\nstatic bool start"),
+                                                                ("if (leddriver15_set_i2c_dimming(&s_click, (uint32_t)(0.5f + value)) != 0) return false;", "leddriver15_set_i2c_dimming(&s_click, (uint32_t)(0.5f + value));")])
+        self.fails("l'ordre 100 de l'entité 1", "pwm-click", spoil=[("case 0: value = value * 0.01f;", "case 0: value = 0; if (value == 0) break;")])
+
+    def test_order_refusals(self):
+        write = lambda **kw: lambda c: c["driver"]["write"][0].update(kw)
+        self.refused("fonction absente", "relay-click", write(on={"call": "relay_nothing"}))
+        self.refused("ne correspond pas", "relay-click", write(off={"call": "relay_set_state", "args": ["1"]}))
+        self.refused("ne correspond pas", "dimmer-click", write(level={"call": "leddriver15_set_i2c_dimming", "args": ["VALUE", "1"]}))
+
+    def test_orders_in_the_declaration(self):
+        def bad(name, before, after, needle):
+            text = (FIXTURES / (name + ".yaml")).read_text()
+            self.assertEqual(text.count(before), 1, before)
+            path = self.dir / (name + ".yaml")
+            path.write_text(text.replace(before, after))
+            with self.assertRaises(g.Refused) as ctx:
+                g.load_click(path, g.vocabulary())
+            self.assertIn(needle, str(ctx.exception))
+        bad("relay-click", "sets: relay_2", "sets: relay_1", "chaque entité qui se commande")
+        bad("relay-click", "name: relay_2, kind: switch", "name: relay_2, kind: light", "« level » et « max »")
+        bad("dimmer-click", "[VALUE]", "[\"3\"]", "VALUE doit être")
+        bad("dimmer-click", "kind: light", "kind: switch", "« on » et « off »")
+        bad("dimmer-click", "address: 0x17 }", "address: 0x17, signature: { register: 0, mask: 255, value: 1 } }", "se choisit à la main")
+        bad("dimmer-click", "power:", "period_s: 5\npower:", "period_s")
+        bad("relay-click", "pins:\n  pwm: { role: relay_1, initial: low }\n  cs: { role: relay_2, initial: low }\n", "", "dit ses broches")
 
     def test_refusals(self):
         read = lambda **kw: lambda c: c["driver"]["read"][0].update(kw)

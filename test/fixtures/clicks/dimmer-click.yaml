@@ -1,0 +1,16 @@
+# Pour les essais seulement, jamais publiée : une lumière dont le pilote règle la force par l'I2C, de 0 à 31.
+id: dimmer-click
+name: Essai variateur
+mpn: MIKROE-4
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/leddriver15/lib_leddriver15
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
+  write:
+    - { sets: light, level: { call: leddriver15_set_i2c_dimming, args: [VALUE] }, max: 31 }
+chips:
+  - { compatible: "essai,variateur", bus: i2c, address: 0x17 }
+power: { rail: 3v3, max_ma: 50 }
+provides:
+  - { name: light, kind: light, label: { fr: Lumière, en: Light } }

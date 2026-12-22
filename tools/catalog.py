@@ -20,7 +20,7 @@ import sign_plugin  # noqa: E402
 FORMAT = 1
 NOTHING_NEW = 3
 SIGNED_FIELDS = ("file", "size", "sha256")   # ajoutés à la signature, qui change à chaque fois
-INDEX_HEAD = "OIC-INDEX 1"   # oic_index.c
+INDEX_HEAD = "OIC-INDEX 2"   # oic_index.c
 PUBLIC_KEY = g.ROOT / "plugin" / "signing_key.pub.pem"
 
 

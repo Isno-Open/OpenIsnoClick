@@ -130,7 +130,7 @@ class Clicks(Base):
         self.bad(["provides", 0, "name"], "a" * 24, "plus de 23")
         self.bad(["provides", 0, "name"], "status", "réservé")
         self.bad(["provides", 0, "label", "fr"], "a" * 46 + "é", "plus de 47 octets")
-        self.bad(["provides", 0], {"name": "alarm", "kind": "binary", "class": "problem", "label": {"fr": "A", "en": "A"}}, "que des nombres")
+        self.bad(["provides", 0], {"name": "alarm", "kind": "binary", "class": "problem", "label": {"fr": "A", "en": "A"}}, "pas une entité binary")
         two = [{"name": n, "kind": "number", "label": {"fr": "A", "en": "A"}} for n in ("a.b", "a_b")]
         self.bad(["provides"], two, "le même topic")
         for name in ("é" * 10, "A|B", "x" * 40):   # ce que le lecteur d'index du firmware ne prendrait pas
@@ -232,7 +232,7 @@ class Index(Base):
 
     def test_the_firmware_reads_what_we_publish(self):
         clicks = g.load_clicks(self.voc)
-        text = "\n".join(["OIC-INDEX 1"] + [g.index_line(c, 2, 1000 + i) for i, c in enumerate(clicks)]) + "\n"
+        text = "\n".join(["OIC-INDEX 2"] + [g.index_line(c, 3, 1000 + i) for i, c in enumerate(clicks)]) + "\n"
         exe = Path(self.tmp.name) / "i"
         subprocess.run(["cc", "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-I", str(ROOT / "openisnoclick/include"),
                         str(HERE / "index.c"), str(ROOT / "openisnoclick/src/oic_index.c"), "-o", str(exe)], check=True)
@@ -244,7 +244,7 @@ class Index(Base):
             chip = c["chips"][0]
             sign = chip.get("signature", {"register": 0, "mask": 0, "value": 0})
             fits = not g.connector_errors(c, self.board)
-            want.append("%s %s %d %d %d %d %d %d %d [%s] %d" % (c["id"], c["driver"]["version"], 2, 1000 + i, "display" in c, chip.get("address", 0),
+            want.append("%s %s %d %d %d %d %d %d %d [%s] %d" % (c["id"], c["driver"]["version"], 3, 1000 + i, "display" in c, chip.get("address", 0),
                                                               sign["register"], sign["mask"], sign["value"], c["name"], fits))
         self.assertEqual(r.stdout.splitlines(), want)
         by_id = {l.split("|")[0]: int(l.split("|")[11]) for l in text.splitlines()[1:]}

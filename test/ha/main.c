@@ -20,9 +20,9 @@ int main(void) {
     SAME(topic, "openprofalux/salon/click/illuminance");
     CHECK(oic_ha_topic(&box, NULL, topic, sizeof topic), "état");
     SAME(topic, "openprofalux/salon/click/status");
-    CHECK(oic_ha_config_topic(&box, m.slug, topic, sizeof topic), "découverte");
+    CHECK(oic_ha_config_topic(&box, oic_ha_component(m.kind), m.slug, topic, sizeof topic), "découverte");
     SAME(topic, "homeassistant/sensor/openprofalux_salon_click_illuminance/config");
-    CHECK(!oic_ha_topic(&box, m.slug, small, sizeof small) && !oic_ha_config_topic(&box, m.slug, small, sizeof small), "topic coupé accepté");
+    CHECK(!oic_ha_topic(&box, m.slug, small, sizeof small) && !oic_ha_config_topic(&box, "sensor", m.slug, small, sizeof small), "topic coupé accepté");
 
     CHECK(oic_ha_config(&box, "Ambient 6 Click", "MIKROE-3444", &m, config, sizeof config), "annonce");
     SAME(config, "{\"name\":\"Luminosité\",\"unique_id\":\"openprofalux_salon_click_illuminance\",\"object_id\":\"openprofalux_salon_click_illuminance\","
@@ -44,6 +44,48 @@ int main(void) {
     m.precision = 2; m.value = -12.345f;
     oic_value_text(&m, text, sizeof text);
     SAME(text, "-12.35");
+
+    /* Les ordres : ce que Home Assistant envoie, et ce qu'on lui en dit. */
+    oic_measure_t relay = { .slug = "relay_1", .label = "Relais 1", .kind = OIC_KIND_SWITCH, .value = 1 };
+    CHECK(oic_ha_config(&box, "Relay Click", "MIKROE-3", &relay, config, sizeof config), "annonce");
+    CHECK(strstr(config, "\"command_topic\":\"openprofalux/salon/click/relay_1/set\"") && !strstr(config, "brightness"), "%s", config);
+    SAME(oic_ha_component(relay.kind), "switch");
+    oic_value_text(&relay, text, sizeof text);
+    SAME(text, "ON");
+    relay.value = 0;
+    oic_value_text(&relay, text, sizeof text);
+    SAME(text, "OFF");
+    oic_measure_t light = { .slug = "light", .label = "Lumière", .kind = OIC_KIND_LIGHT, .value = 60 };
+    CHECK(oic_ha_config(&box, "X", "MIKROE-4", &light, config, sizeof config), "annonce");
+    CHECK(strstr(config, "\"brightness_scale\":100") && strstr(config, "\"on_command_type\":\"brightness\"") && strstr(config, "state_value_template"), "%s", config);
+    SAME(oic_ha_component(light.kind), "light");
+    oic_value_text(&light, text, sizeof text);
+    SAME(text, "60");
+    light.kind = OIC_KIND_LEVEL;
+    CHECK(oic_ha_config(&box, "X", "MIKROE-4", &light, config, sizeof config) && strstr(config, "\"min\":0,\"max\":100"), "%s", config);
+    SAME(oic_ha_component(light.kind), "number");
+    int parts = 0;
+    while (oic_ha_component_at(parts)) parts++;
+    CHECK(parts == 4 && !oic_ha_component_at(-1), "%d composants", parts);
+    static const struct { const char *topic, *slug; } TOPICS[] = {
+        { "openprofalux/salon/click/relay_1/set", "relay_1" }, { "openprofalux/salon/click/relay_1", NULL }, { "openprofalux/salon/click//set", NULL },
+        { "openprofalux/salon2/click/relay_1/set", NULL }, { "openprofalux/bureau/click/relay_1/set", NULL }, { "openprofalux/sejou/click/relay_1/set", NULL }, { "openprofalux/salon/click/a/b/set", NULL }, { "openprofalux/salon/click/abcdefghijklmnopqrstuvwxyz/set", NULL },
+    };
+    for (size_t i = 0; i < sizeof TOPICS / sizeof TOPICS[0]; i++) {
+        char got[OIC_SLUG_MAX] = "";
+        const bool ok = oic_ha_order_slug(&box, TOPICS[i].topic, strlen(TOPICS[i].topic), got, sizeof got);
+        CHECK(ok == (TOPICS[i].slug != NULL) && (!ok || strcmp(got, TOPICS[i].slug) == 0), "%s donne %d %s", TOPICS[i].topic, ok, got);
+    }
+    static const struct { uint32_t kind; const char *data; float want; } VALUES[] = {   /* -1 : refusé */
+        { OIC_KIND_SWITCH, "ON", 1 }, { OIC_KIND_SWITCH, "OFF", 0 }, { OIC_KIND_SWITCH, "1", 1 }, { OIC_KIND_SWITCH, "0.5", -1 }, { OIC_KIND_SWITCH, "2", -1 }, { OIC_KIND_SWITCH, "on", -1 },
+        { OIC_KIND_LIGHT, "ON", 100 }, { OIC_KIND_LIGHT, "37", 37 }, { OIC_KIND_LIGHT, "101", -1 }, { OIC_KIND_LIGHT, "-1", -1 }, { OIC_KIND_LIGHT, "nan", -1 }, { OIC_KIND_LIGHT, "12abc", -1 },
+        { OIC_KIND_LEVEL, "", -1 }, { OIC_KIND_LEVEL, "0000000000000000000001", -1 }, { OIC_KIND_NUMBER, "1", -1 },
+    };
+    for (size_t i = 0; i < sizeof VALUES / sizeof VALUES[0]; i++) {
+        float v = -1;
+        const bool ok = oic_ha_order_value(VALUES[i].kind, VALUES[i].data, strlen(VALUES[i].data), &v);
+        CHECK(ok == (VALUES[i].want >= 0) && (!ok || v == VALUES[i].want), "« %s » donne %d %g", VALUES[i].data, ok, (double)v);
+    }
 
     char list[24] = "", slug[OIC_SLUG_MAX];
     CHECK(!oic_list_has(list, "a") && oic_list_add(list, sizeof list, "temperature") && oic_list_add(list, sizeof list, "humidity"), "liste");

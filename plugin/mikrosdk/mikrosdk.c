@@ -1,8 +1,9 @@
 /* La passerelle : les fonctions de mikroSDK 2, sur ce que le firmware prête (oic_host_t).
- * I2C, SPI et broches ; un pilote qui veut l'UART, l'analogique ou le PWM échoue à l'édition de liens. */
+ * I2C, SPI, broches et PWM ; un pilote qui veut l'UART ou l'analogique échoue à l'édition de liens. */
 #include "drv_digital_in.h"
 #include "drv_digital_out.h"
 #include "drv_i2c_master.h"
+#include "drv_pwm.h"
 #include "drv_spi_master.h"
 
 static const oic_host_t *H;
@@ -54,3 +55,15 @@ err_t spi_master_write_then_read(spi_master_t *o, uint8_t *t, size_t nt, uint8_t
     return spi_master_write(o, t, nt) == 0 ? spi_master_read(o, r, nr) : -1;
 }
 void spi_master_close(spi_master_t *o) { (void)o; }
+
+/* Un PWM ne sort qu'après pwm_start. Un rapport hors de 0 à 1 est ramené dedans : c'est un ordre, pas une erreur. */
+static err_t pwm_apply(pwm_t *o) {
+    return result(wired(o->config.pin) && H->pwm((oic_pin_t)o->config.pin, o->running ? o->config.freq_hz : 0, o->running ? o->duty : 0));
+}
+void pwm_configure_default(pwm_config_t *c) { c->pin = HAL_PIN_NC; c->freq_hz = 5000; }
+err_t pwm_open(pwm_t *o, pwm_config_t *c) { o->config = *c; o->duty = 0; o->running = false; return pwm_apply(o); }
+err_t pwm_set_freq(pwm_t *o, uint32_t hz) { o->config.freq_hz = hz; return o->running ? pwm_apply(o) : PWM_SUCCESS; }
+err_t pwm_set_duty(pwm_t *o, float d) { o->duty = d > 0 ? (d < 1 ? d : 1) : 0; return o->running ? pwm_apply(o) : PWM_SUCCESS; }
+err_t pwm_start(pwm_t *o) { o->running = true; return pwm_apply(o); }
+err_t pwm_stop(pwm_t *o) { o->running = false; return pwm_apply(o); }
+void pwm_close(pwm_t *o) { pwm_stop(o); }

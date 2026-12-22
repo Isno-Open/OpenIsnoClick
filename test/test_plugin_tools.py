@@ -100,6 +100,13 @@ class Tools(unittest.TestCase):
         self.assertEqual(int(re.search(r"#define OIC_SLUG_MAX\s+(\d+)", h).group(1)) - 1, g.SLUG_MAX)
         self.assertIn("char label[%d], label_en[%d]" % ((g.LABEL_MAX + 1,) * 2), h)
 
+    def test_kinds_agree(self):
+        """Python et C numérotent les natures d'entité pareil, et s'accordent sur celles qui se commandent."""
+        h = (ROOT / "plugin" / "oic_types.h").read_text()
+        names = [n.lower() for n in re.findall(r"OIC_KIND_(\w+)", re.search(r"typedef enum \{([^}]*)\} oic_kind_t;", h).group(1))]
+        self.assertEqual(names, list(g.KINDS))
+        self.assertEqual(set(names[names.index("switch"):]), g.ORDERS)
+
     def test_index_and_contract_agree(self):
         """Le firmware demande l'index de son contrat, sous le nom qu'on publie."""
         abi = re.search(r"#define OIC_PLUGIN_ABI\s+(\d+)u", (ROOT / "plugin" / "oic_plugin.h").read_text()).group(1)

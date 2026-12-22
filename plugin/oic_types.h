@@ -4,7 +4,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum { OIC_KIND_NUMBER, OIC_KIND_TEXT, OIC_KIND_ENUM, OIC_KIND_BINARY, OIC_KIND_TIMESTAMP } oic_kind_t;
+/* Même ordre que KINDS (tools/gen_click.py). */
+typedef enum { OIC_KIND_NUMBER, OIC_KIND_TEXT, OIC_KIND_ENUM, OIC_KIND_BINARY, OIC_KIND_TIMESTAMP,
+               OIC_KIND_SWITCH, OIC_KIND_LEVEL, OIC_KIND_LIGHT } oic_kind_t;
+/* Celles qui se commandent : marche ou arrêt (0, 1), ou un niveau de 0 à 100. Les autres se lisent. */
+static inline int oic_takes_orders(uint32_t kind) { return kind >= OIC_KIND_SWITCH; }
 
 typedef struct {
     const char *name;           /* un nom à {…} est un modèle, rempli à l'exécution */

@@ -82,6 +82,8 @@ static void on_offer(const oic_offer_t *o, void *ctx) {
     ++*(int *)ctx;
     for (int i = 0; i < COUNT; i++) if (strcmp(o->id, CLICKS[i].id) == 0) s_sizes[i] = o->size;
 }
+static bool feed(const char *data, size_t len, void *ix) { return oic_index_feed(ix, data, len); }
+static void count(const oic_offer_t *o, void *ctx) { (void)o; ++*(int *)ctx; }
 static bool store(const char *data, size_t len, void *ctx) { (void)ctx; return oic_store_write(data, len); }
 static bool download(int i, size_t announced) {
     char url[64];
@@ -97,8 +99,12 @@ static void downloads(void) {
     const oic_plugin_t *p;
     const oic_click_t *c;
     uint32_t slot = 0;
-    int offers = 0;
-    CHECK(oic_each_offer(fake_get, on_offer, &offers) && offers == COUNT, "l'index se lit en entier");
+    int offers = 0, fitting = 0;
+    static oic_index_t ix;
+    oic_index_begin(&ix, on_offer, &offers);
+    CHECK(fake_get("https://github/index-x.txt", feed, &ix) && oic_index_end(&ix) && offers == COUNT, "l'index se lit en entier");
+    /* Celles que cette carte ne peut pas alimenter ou brancher ne sont pas proposées. */
+    CHECK(oic_each_offer(fake_get, count, &fitting) && fitting > 0 && fitting <= COUNT, "seules celles qui vont sur la carte sont proposées");
     CHECK(oic_store_slot(&slot) && slot < SLOT_BASE && slot % OIC_PLUGIN_MAX_SIZE == 0, "une place dans la partition qui tourne");
     for (int i = 0; i < COUNT; i++) {
         CHECK(download(i, s_sizes[i]), CLICKS[i].id);

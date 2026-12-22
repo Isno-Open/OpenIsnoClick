@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Entités d'un firmware (entities.yaml, dans son dépôt) et entités fournies par une Click. Propriétaire : OpenIsnoClick. Les classes et les unités se contrôlent contre schema/vocabulary.yaml.",
+  "$comment": "switch (marche, arrêt), level et light (0 à 100 %) se commandent ; les autres se lisent. Entités d'un firmware (entities.yaml, dans son dépôt) et entités fournies par une Click. Propriétaire : OpenIsnoClick. Les classes et les unités se contrôlent contre schema/vocabulary.yaml.",
   "type": "object",
   "additionalProperties": false,
   "required": ["firmware", "provides"],
@@ -22,7 +22,7 @@
       "required": ["name", "kind", "label"],
       "properties": {
         "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.([a-z][a-z0-9_]*|\\{[a-z]+\\}))*$" },
-        "kind": { "enum": ["number", "text", "enum", "binary", "timestamp"] },
+        "kind": { "enum": ["number", "text", "enum", "binary", "timestamp", "switch", "level", "light"] },
         "class": { "type": "string" },
         "unit": { "type": "string" },
         "precision": { "type": "integer", "minimum": 0, "maximum": 3 },
