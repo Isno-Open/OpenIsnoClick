@@ -1,0 +1,27 @@
+# Click VEML7700 de MikroElektronika : capteur de lumière ambiante Vishay.
+#
+# Sources :
+#  [1] Vishay, fiche du VEML7700, document 84286, rév. 1.8 (28/11/2024), lue le 22/12/2026 : adresse I2C
+#      fixe sur 7 bits 0x10 ; VDD de 2,5 à 3,6 V, donc le rail 3,3 V et jamais le 5 V ; registre 07h
+#      (Device ID), octet de poids faible 81h, octet de poids fort C4h pour cette adresse.
+#  [2] Pilote esp-idf-lib/veml7700 (licence ISC), qui rend la lumière en lux.
+#
+# `max_ma` est un PLAFOND CHOISI, pas un relevé : il couvre la puce et la LED témoin de la carte. À mesurer.
+# `period_s` est un choix : une lumière du jour ne change pas plus vite.
+id: veml7700-click
+name: VEML7700 Click
+mpn: MIKROE-3444
+chips:
+  - compatible: vishay,veml7700
+    bus: i2c
+    address: 0x10
+    # Lue en lecture seule pour reconnaître la carte ; l'adresse seule ne suffit jamais.
+    signature: { register: 0x07, mask: 0xFFFF, value: 0xC481 }
+power: { rail: 3v3, max_ma: 5 }
+period_s: 30
+provides:
+  - name: illuminance
+    kind: number
+    class: illuminance
+    precision: 0
+    label: { fr: Luminosité, en: Illuminance }

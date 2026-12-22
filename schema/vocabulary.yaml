@@ -1,0 +1,27 @@
+# Le vocabulaire des mesures, UNE SEULE FOIS pour tous les firmwares et toutes les Click.
+#
+# Les noms de classe et de `state_class` sont ceux de Home Assistant (device_class, state_class). Chaque
+# classe impose son unité : deux entités de même classe se branchent l'une à l'autre sans conversion ni
+# risque de mélanger des °C et des °F. tools/gen_click.py en engendre les énumérations C et TypeScript.
+
+classes:
+  temperature:     { unit: "°C",  state_class: measurement }
+  humidity:        { unit: "%",   state_class: measurement }
+  pressure:        { unit: "hPa", state_class: measurement }
+  illuminance:     { unit: "lx",  state_class: measurement }
+  carbon_dioxide:  { unit: "ppm", state_class: measurement }
+  signal_strength: { unit: "dBm", state_class: measurement }
+  duration:        { unit: "s",   state_class: measurement }
+  frequency:       { unit: "MHz", state_class: measurement }
+  data_size:       { unit: "B",   state_class: measurement }
+  monetary:        { unit: "€",   state_class: total }
+  weight:          { unit: "kg",  state_class: measurement }
+
+# Une entité peut préciser son propre `state_class` (un compteur d'heures ne fait que monter).
+state_classes: [measurement, total, total_increasing]
+
+# Classes d'une entité binaire (binary_sensor de Home Assistant) : ni unité, ni state_class.
+binary_classes: [problem, heat, connectivity, battery, update, running]
+
+# Unités permises pour un nombre SANS classe Home Assistant (une ouverture, des heures, un azimut).
+plain_units: ["%", "h", "d", "kg/d", "°"]

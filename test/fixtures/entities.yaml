@@ -1,0 +1,39 @@
+# Firmware FICTIF, pour les essais. Les vraies déclarations vivent dans chaque firmware (entities.yaml).
+firmware: demo
+provides:
+  - name: radio.{band}.rssi
+    kind: number
+    class: signal_strength
+    instances: board.radios
+    label: { fr: Niveau reçu, en: Received level }
+  - name: room.state
+    kind: enum
+    values: [idle, running]
+    label: { fr: État, en: State }
+  - name: room.alarm
+    kind: binary
+    class: problem
+    label: { fr: Alarme, en: Alarm }
+  - name: room.opening
+    kind: number
+    unit: "%"
+    label: { fr: Ouverture, en: Opening }
+  - name: shutter.{id}.opening
+    kind: number
+    unit: "%"
+    instances: runtime
+    label: { fr: Ouverture, en: Opening }
+  - name: room.hours.{n}
+    kind: number
+    unit: h
+    state_class: total_increasing
+    category: diagnostic
+    ids: [p1, p2]
+    label: { fr: Heures, en: Hours }
+  - name: room.seen
+    kind: timestamp
+    label: { fr: Vu, en: Seen }
+consumes:
+  - name: sunlight
+    class: illuminance
+    label: { fr: Lumière du soleil, en: Sunlight }
