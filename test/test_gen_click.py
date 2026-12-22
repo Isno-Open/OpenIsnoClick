@@ -1,0 +1,233 @@
+"""Chaque règle doit savoir REFUSER : on casse une déclaration juste, et on exige le bon message."""
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import jsonschema
+import referencing
+import yaml
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import gen_click as g  # noqa: E402
+import mini_schema  # noqa: E402
+
+FIX = HERE / "fixtures"
+VEML = ROOT / "clicks" / "veml7700-click.yaml"
+load = lambda p: yaml.safe_load(p.read_text(encoding="utf-8"))
+SCHEMAS = {p.name: mini_schema.load(p) for p in g.SCHEMA.glob("*.schema.json")}
+REGISTRY = referencing.Registry().with_resources(
+    [(n, referencing.Resource.from_contents(s)) for n, s in SCHEMAS.items()])
+
+
+def edit(doc, path, value):
+    """Copie `doc` et pose `value` au bout de `path` ; `value` None retire la clé."""
+    out = copy.deepcopy(doc)
+    node = out
+    for k in path[:-1]:
+        node = node[k]
+    if value is None:
+        del node[path[-1]]
+    elif isinstance(node, list) and path[-1] == len(node):
+        node.append(value)
+    else:
+        node[path[-1]] = value
+    return out
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.voc = g.vocabulary()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.board = json.loads((FIX / "board.json").read_text())
+
+    def file(self, name, doc):
+        p = Path(self.tmp.name) / name
+        p.write_text(doc if isinstance(doc, str) else yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
+        return p
+
+    def refused(self, fn, *needles):
+        with self.assertRaises(g.Refused) as ctx:
+            fn()
+        for n in needles:
+            self.assertIn(n, str(ctx.exception))
+
+
+class Entities(Base):
+    def bad(self, path, value, *needles):
+        doc = edit(load(FIX / "entities.yaml"), path, value)
+        self.refused(lambda: g.load_entities(self.file("e.yaml", doc), self.voc), *needles)
+
+    def test_valid(self):
+        doc = g.load_entities(FIX / "entities.yaml", self.voc)
+        names = [e["name"] for e in g.expand(doc["provides"], self.board)]
+        self.assertEqual(names[:2], ["radio.868.rssi", "radio.433.rssi"])
+        self.assertIn("shutter.{id}.opening", names)
+
+    def test_refusals(self):
+        self.bad(["provides", 0, "class"], "loudness", "classe inconnue")
+        self.bad(["provides", 0, "unit"], "dB", "impose dBm")
+        self.bad(["provides", 3, "unit"], "furlong", "inconnue sans classe")
+        self.bad(["provides", 2, "class"], "temperature", "classe binaire inconnue")
+        self.bad(["provides", 1, "class"], "temperature", "n'a pas de classe")
+        self.bad(["provides", 1, "values"], None, "values")
+        self.bad(["provides", 2, "precision"], 1, "n'a de sens que pour un nombre")
+        self.bad(["provides", 0, "instances"], None, "déclare « instances »")
+        self.bad(["provides", 1, "instances"], "runtime", "et seulement lui")
+        self.bad(["provides", 0, "name"], "radio.{band}.{band}", "un seul {…}")
+        self.bad(["provides", 1, "name"], "room.alarm", "nom en double")
+        self.bad(["provides", 1, "name"], "click.state", "préfixe réservé")
+        self.bad(["provides", 1, "name"], "Room.State", "ne respecte pas")
+        self.bad(["provides", 1, "label"], {"fr": "État"}, "« en » absent")
+        self.bad(["provides", 1, "typo"], 1, "champ inconnu")
+        self.bad(["consumes", 0, "class"], "brightness", "classe inconnue")
+
+    def test_duplicate_yaml_key(self):
+        self.refused(lambda: g.read_yaml(self.file("d.yaml", "a: 1\na: 2\n")), "clé en double")
+
+    def test_off_is_a_word(self):
+        self.assertEqual(g.read_yaml(self.file("o.yaml", "a: [off, on, yes, no, true]\n")), {"a": ["off", "on", "yes", "no", True]})
+
+
+class Clicks(Base):
+    def bad(self, path, value, *needles):
+        self.refused(lambda: g.load_click(self.file("veml7700-click.yaml", edit(load(VEML), path, value)), self.voc), *needles)
+
+    def test_all_declared_clicks_are_valid(self):
+        self.assertTrue(g.load_clicks(self.voc))
+
+    def test_refusals(self):
+        self.bad(["provides", 0, "unit"], "kilolux", "impose lx")
+        self.bad(["id"], "autre-click", "n'est pas le nom du fichier")
+        self.bad(["chips", 0, "address"], None, "« address »")
+        self.bad(["chips", 0, "address"], 0x80, "hors borne")
+        self.bad(["chips", 0, "bus"], "spi", "« address »")
+        self.bad(["period_s"], None, "« period_s »")
+        self.bad(["mpn"], "3444", "ne respecte pas")
+        self.bad(["power", "rail"], "12v", "n'est pas dans")
+
+    def test_connector(self):
+        click = g.load_click(VEML, self.voc)
+        self.assertEqual(g.connector_errors(click, self.board), [])
+        for path, value, needle in (
+            (["mikrobus"], None, "pas de mikroBUS"),
+            (["mikrobus_link"], None, "mikrobus_link"),
+            (["mikrobus_link", "i2c"], None, "bus i2c non câblé"),
+            (["i2c"], None, "n'est pas déclaré"),
+            (["mikrobus_link", "max_ma_3v3"], 4, "5 mA demandés, 4 mA disponibles"),
+            (["mikrobus_link", "max_ma_3v3"], None, "non fourni"),
+        ):
+            self.assertIn(needle, "\n".join(g.connector_errors(click, edit(self.board, path, value))))
+        spi = edit(click, ["chips", 0], {"compatible": "a,b", "bus": "spi"})
+        spi["pins"] = {"pwm": {"role": "dc", "initial": "low"}}
+        self.assertEqual(g.connector_errors(spi, self.board), [])
+        for pin in ("mosi", "pwm"):
+            self.assertIn("broche %s absente" % pin.upper(), "\n".join(g.connector_errors(spi, edit(self.board, ["mikrobus", pin], None))))
+
+
+class Screens(Base):
+    def setUp(self):
+        super().setUp()
+        self.entities = g.expand(g.load_entities(FIX / "entities.yaml", self.voc)["provides"], self.board)
+        self.entities += [{**e, "name": g.CLICK_PREFIX + e["name"]} for e in g.load_click(VEML, self.voc)["provides"]]
+
+    def bad(self, path, value, *needles):
+        doc = edit(load(FIX / "screen.yaml"), path, value)
+        self.refused(lambda: g.load_screen(self.file("s.yaml", doc), self.entities), *needles)
+
+    def test_valid(self):
+        self.assertEqual(g.load_screen(FIX / "screen.yaml", self.entities)["screen"], "demo")
+
+    def test_refusals(self):
+        self.bad(["items", 1, "entity"], "radio.915.rssi", "entité inconnue")
+        self.bad(["items", 1, "entity"], "room.state", "n'est pas un nombre")
+        self.bad(["items", 1, "at"], [1, 16], "sort de l'écran")
+        self.bad(["items", 1, "range"], [-30, -110], "du plus petit au plus grand")
+        self.bad(["items", 1, "range"], None, "« range » manque")
+        self.bad(["items", 1, "format"], "%.1f", "sans effet ici")
+        self.bad(["items", 2, "text"], "{room.nothing}", "entité inconnue")
+        self.bad(["items", 2, "text"], "{room.state", "accolade mal fermée")
+        self.bad(["items", 3, "format"], "%s", "format refusé")
+        self.bad(["items", 3, "format"], "%.0f %n", "format refusé")
+        self.bad(["items", 3, "color_if"], {"room.state": "red"}, "attend une entité binaire")
+        self.bad(["items", 3, "color"], "fuchsia", "n'est pas dans")
+        self.bad(["items", 4, "entity"], "shutter.{id}.opening", "entité inconnue")
+
+
+class Schema(Base):
+    """Notre petit validateur rend le même verdict que jsonschema, et refuse un mot-clé qu'il ignore."""
+
+    def test_same_verdict(self):
+        cases = [("entities.schema.json", FIX / "entities.yaml"), ("click.schema.json", VEML), ("screen.schema.json", FIX / "screen.yaml")]
+        junk = (None, True, 0, -1, 1.5, "", "x", [], {}, [1, 1], {"a": 1})
+        seen = 0
+        for name, path in cases:
+            schema, doc = SCHEMAS[name], load(path)
+            check = jsonschema.Draft202012Validator(schema, registry=REGISTRY)
+            self.assertTrue(check.is_valid(doc))
+
+            def walk(node, trail=()):
+                yield trail
+                for k in (node if isinstance(node, dict) else range(len(node)) if isinstance(node, list) else ()):
+                    yield from walk(node[k], trail + (k,))
+            for trail in list(walk(doc))[1:]:
+                for value in junk:
+                    broken = edit(doc, trail, "\0") if value is None else edit(doc, trail, value)
+                    ours = not mini_schema.validate(broken, schema, g.SCHEMA)
+                    self.assertEqual(ours, check.is_valid(broken), "%s %s = %r" % (name, trail, value))
+                    seen += 1
+        self.assertGreater(seen, 300)
+
+    def test_unknown_keyword(self):
+        with self.assertRaises(mini_schema.SchemaError):
+            mini_schema.validate(1, {"multipleOf": 2}, g.SCHEMA)
+
+
+class Command(Base):
+    """Les contrôles sont APPELÉS par la commande, pas seulement justes à part."""
+
+    def run_cmd(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "gen_click.py"), *map(str, args)], capture_output=True, text=True)
+
+    def test_generated_c_compiles_and_matches(self):
+        header = Path(self.tmp.name) / "oic.h"
+        self.assertEqual(self.run_cmd("c", FIX / "entities.yaml", FIX / "board.json", header).returncode, 0)
+        exe = Path(self.tmp.name) / "t"
+        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", self.tmp.name, str(HERE / "main.c"), "-o", str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
+
+    def test_click_not_fitting_is_left_out_and_said(self):
+        board = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
+        header = Path(self.tmp.name) / "oic.h"
+        r = self.run_cmd("c", FIX / "entities.yaml", board, header)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("non proposée", r.stderr)
+        self.assertIn("#define OIC_CLICK_COUNT 0", header.read_text())
+
+    def test_refusal_exits_1(self):
+        bad = self.file("e.yaml", edit(load(FIX / "entities.yaml"), ["provides", 0, "unit"], "dB"))
+        for args in (("entities", bad), ("c", bad, FIX / "board.json", Path(self.tmp.name) / "x.h"), ("screen", FIX / "screen.yaml", bad, FIX / "board.json")):
+            r = self.run_cmd(*args)
+            self.assertEqual(r.returncode, 1, args[0])
+            self.assertIn("REFUSÉ", r.stderr)
+        self.assertFalse((Path(self.tmp.name) / "x.h").exists())
+
+    def test_screen_needs_its_click(self):
+        args = ("screen", FIX / "screen.yaml", FIX / "entities.yaml", FIX / "board.json")
+        self.assertEqual(self.run_cmd(*args).returncode, 1)
+        self.assertEqual(self.run_cmd(*args, "veml7700-click").returncode, 0)
+
+    def test_typescript(self):
+        out = Path(self.tmp.name) / "v.ts"
+        self.assertEqual(self.run_cmd("ts", out).returncode, 0)
+        self.assertIn('illuminance: "lx"', out.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

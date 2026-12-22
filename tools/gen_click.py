@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""Vérifie les déclarations d'OpenIsnoClick, les croise avec une carte, et engendre les tables C.
+
+    python3 tools/gen_click.py check                                   # vocabulaire et toutes les Click
+    python3 tools/gen_click.py entities <entities.yaml> [<carte.json>] # les entités d'un firmware
+    python3 tools/gen_click.py screen <ecran.yaml> <entities.yaml> <carte.json> [<click-id>]
+    python3 tools/gen_click.py c <entities.yaml> <carte.json> <sortie.h>
+    python3 tools/gen_click.py ts <sortie.ts>                          # le vocabulaire, pour les interfaces
+
+Une déclaration fausse est REFUSÉE (sortie 1, tous les défauts d'un coup), jamais corrigée ni devinée.
+Rien d'engendré n'est commis. Ne dépend que de PyYAML, présent dans l'environnement d'ESP-IDF.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mini_schema  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA = ROOT / "schema"
+CLICKS = ROOT / "clicks"
+
+KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY = "number", "text", "enum", "binary"
+KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY)
+FROM_RADIOS = "board.radios"
+BUS_I2C, BUS_SPI, BUS_UART = "i2c", "spi", "uart"
+SPI_PINS = ("sck", "miso", "mosi", "cs")
+RAIL_BUDGET = {"3v3": "max_ma_3v3", "5v": "max_ma_5v"}
+# Le préfixe sous lequel les entités d'une Click rejoignent celles du firmware.
+CLICK_PREFIX = "click."
+ITEM_TEXT, ITEM_ENTITY, ITEM_GRAPH, ITEM_GAUGE, ITEM_BAR, ITEM_SHUTTER, ITEM_ICON = (
+    "text", "entity", "graph", "gauge", "bar", "shutter", "icon")
+# Ce que chaque élément d'écran exige en plus de `type` et `at`, et la nature d'entité qu'il sait dessiner.
+ITEM_NEEDS = {
+    ITEM_TEXT: ("text",), ITEM_ENTITY: ("entity",), ITEM_GRAPH: ("entity", "size", "range"),
+    ITEM_GAUGE: ("entity", "size", "range"), ITEM_BAR: ("entity", "size", "range"),
+    ITEM_SHUTTER: ("entity", "size"), ITEM_ICON: ("icon",),
+}
+ITEM_NUMERIC = {ITEM_GRAPH, ITEM_GAUGE, ITEM_BAR, ITEM_SHUTTER}
+ITEM_ALLOWS = {
+    ITEM_TEXT: {"text", "color"}, ITEM_ENTITY: {"entity", "format", "color", "color_if"},
+    ITEM_GRAPH: {"entity", "size", "range", "color"}, ITEM_GAUGE: {"entity", "size", "range", "color", "color_if"},
+    ITEM_BAR: {"entity", "size", "range", "color", "color_if"}, ITEM_SHUTTER: {"entity", "size"},
+    ITEM_ICON: {"icon", "color", "color_if"},
+}
+FORMAT = re.compile(r"^[^%]*%(\.[0-3])?f([^%]|%%)*$")
+PLACEHOLDER = re.compile(r"\{([a-z]+)\}")
+REFERENCE = re.compile(r"\{([a-z0-9_.]+)\}")
+
+
+class Refused(Exception):
+    def __init__(self, errors):
+        super().__init__("\n".join(errors))
+        self.errors = errors
+
+
+class UniqueLoader(yaml.SafeLoader):
+    """Deux pièges de PyYAML corrigés : il garde en silence la DERNIÈRE de deux clés identiques (ici, un
+    défaut), et lit « off », « on », « yes », « no » comme des booléens (ici, du texte, comme en YAML 1.2 :
+    l'état « off » d'un poêle est un mot)."""
+
+
+def _unique_mapping(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise yaml.constructor.ConstructorError(None, None, "clé en double : %s" % key, key_node.start_mark)
+        seen.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+
+BOOL_TAG = "tag:yaml.org,2002:bool"
+UniqueLoader.yaml_implicit_resolvers = {
+    first: [(tag, rx) for tag, rx in rules if tag != BOOL_TAG]
+    for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+UniqueLoader.add_implicit_resolver(BOOL_TAG, re.compile(r"^(true|false)$"), list("tf"))
+UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+
+
+def read_yaml(path):
+    try:
+        return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=UniqueLoader)
+    except (OSError, yaml.YAMLError) as e:
+        raise Refused(["%s : %s" % (path, e)])
+
+
+def vocabulary():
+    return read_yaml(SCHEMA / "vocabulary.yaml")
+
+
+def against_schema(value, name, path):
+    errors = mini_schema.validate(value, mini_schema.load(SCHEMA / name), SCHEMA)
+    if errors:
+        raise Refused(["%s : %s" % (path, e) for e in errors])
+
+
+# --- Entités ------------------------------------------------------------------------------------------
+
+def entity_errors(e, voc):
+    """Les règles que le schéma ne peut pas dire : classe connue, unité canonique, champs selon la nature."""
+    kind, cls, unit, name = e["kind"], e.get("class"), e.get("unit"), e["name"]
+    errors = []
+    if kind == KIND_NUMBER:
+        if cls is not None and cls not in voc["classes"]:
+            errors.append("%s : classe inconnue « %s »" % (name, cls))
+        elif cls is not None and unit is not None and unit != voc["classes"][cls]["unit"]:
+            errors.append("%s : unité %s refusée, la classe %s impose %s" % (name, unit, cls, voc["classes"][cls]["unit"]))
+        elif cls is None and unit is not None and unit not in voc["plain_units"]:
+            errors.append("%s : unité %s inconnue sans classe" % (name, unit))
+    elif kind == KIND_BINARY:
+        if cls is not None and cls not in voc["binary_classes"]:
+            errors.append("%s : classe binaire inconnue « %s »" % (name, cls))
+    elif cls is not None:
+        errors.append("%s : une entité %s n'a pas de classe" % (name, kind))
+    if kind != KIND_NUMBER:
+        errors += ["%s : « %s » n'a de sens que pour un nombre" % (name, k) for k in ("unit", "precision") if k in e]
+    if (kind == KIND_ENUM) != ("values" in e):
+        errors.append("%s : « values » va avec la nature enum, et seulement elle" % name)
+    if bool(PLACEHOLDER.search(name)) != ("instances" in e):
+        errors.append("%s : un nom à {…} déclare « instances », et seulement lui" % name)
+    if len(PLACEHOLDER.findall(name)) > 1:
+        errors.append("%s : un seul {…} par nom" % name)
+    return errors
+
+
+def duplicates(names):
+    return sorted({n for n in names if names.count(n) > 1})
+
+
+def load_entities(path, voc):
+    doc = read_yaml(path)
+    against_schema(doc, "entities.schema.json", path)
+    errors = [m for e in doc["provides"] for m in entity_errors(e, voc)]
+    errors += ["%s : préfixe réservé aux Click" % e["name"] for e in doc["provides"] if e["name"].startswith(CLICK_PREFIX)]
+    errors += ["entrée %s : classe inconnue « %s »" % (i["name"], i["class"])
+               for i in doc.get("consumes", []) if i["class"] not in voc["classes"]]
+    for group in ("provides", "consumes"):
+        errors += ["%s : nom en double" % n for n in duplicates([e["name"] for e in doc.get(group, [])])]
+    if errors:
+        raise Refused(["%s : %s" % (path, m) for m in errors])
+    return doc
+
+
+def expand(entities, board):
+    """Les entités par radio, une par bande que la CARTE déclare. Celles créées à l'exécution (volets) restent
+    des modèles : la construction ne peut pas les énumérer."""
+    out = []
+    for e in entities:
+        if e.get("instances") != FROM_RADIOS:
+            out.append(e)
+            continue
+        for radio in board.get("radios", []):
+            out.append({**{k: v for k, v in e.items() if k != "instances"},
+                        "name": PLACEHOLDER.sub(str(radio["band"]), e["name"])})
+    return out
+
+
+# --- Click ----------------------------------------------------------------------------------------------
+
+def load_click(path, voc):
+    click = read_yaml(path)
+    against_schema(click, "click.schema.json", path)
+    errors = [m for e in click.get("provides", []) for m in entity_errors(e, voc)]
+    errors += ["%s : nom en double" % n for n in duplicates([e["name"] for e in click.get("provides", [])])]
+    errors += ["%s : une Click ne fournit pas d'entité à {…}" % e["name"] for e in click.get("provides", []) if "instances" in e]
+    if click["id"] != Path(path).stem:
+        errors.append("l'id « %s » n'est pas le nom du fichier" % click["id"])
+    for chip in click["chips"]:
+        if (chip["bus"] == BUS_I2C) != ("address" in chip):
+            errors.append("%s : « address » va avec le bus I2C, et seulement lui" % chip["compatible"])
+    if ("provides" in click) != ("period_s" in click):
+        errors.append("« period_s » va avec « provides » : le rythme de lecture des mesures")
+    if errors:
+        raise Refused(["%s : %s" % (path, m) for m in errors])
+    return click
+
+
+def load_clicks(voc):
+    clicks, errors = [], []
+    for path in sorted(CLICKS.glob("*.yaml")):
+        try:
+            clicks.append(load_click(path, voc))
+        except Refused as r:
+            errors += r.errors
+    if errors:
+        raise Refused(errors)
+    return clicks
+
+
+def connector_errors(click, board):
+    """Ce qui empêche cette Click de marcher sur le mikroBUS de cette carte."""
+    who = "%s sur %s" % (click["id"], board.get("id", "?"))
+    pins, link = board.get("mikrobus"), board.get("mikrobus_link")
+    if not pins:
+        return ["%s : la carte n'a pas de mikroBUS" % who]
+    if not link:
+        return ["%s : la carte ne déclare pas « mikrobus_link » (bus câblés et courant disponible)" % who]
+    errors = []
+    needed = set(click.get("pins", {}))
+    for chip in click["chips"]:
+        if chip["bus"] == BUS_SPI:
+            needed |= set(SPI_PINS)
+        elif link.get(chip["bus"]) is None:
+            errors.append("%s : bus %s non câblé jusqu'au mikroBUS" % (who, chip["bus"]))
+        elif link[chip["bus"]] not in board:
+            errors.append("%s : le bus « %s » n'est pas déclaré par la carte" % (who, link[chip["bus"]]))
+    errors += ["%s : broche %s absente du connecteur" % (who, p.upper()) for p in sorted(needed - set(pins))]
+    rail = click["power"]["rail"]
+    budget = link.get(RAIL_BUDGET[rail])
+    if budget is None:
+        errors.append("%s : rail %s non fourni" % (who, rail))
+    elif click["power"]["max_ma"] > budget:
+        errors.append("%s : %d mA demandés, %d mA disponibles en %s" % (who, click["power"]["max_ma"], budget, rail))
+    return errors
+
+
+# --- Écrans ---------------------------------------------------------------------------------------------
+
+def screen_errors(screen, entities):
+    """Un élément désigne une entité qui existe et qu'il sait dessiner, et tient dans l'écran."""
+    known = {e["name"]: e for e in entities}
+    width, height = screen["size"]
+    errors = []
+
+    def find(name, where):
+        if name not in known or "instances" in known[name]:
+            errors.append("%s : entité inconnue « %s »" % (where, name))
+            return None
+        return known[name]
+
+    for i, item in enumerate(screen["items"]):
+        kind = item["type"]
+        where = "élément %d (%s)" % (i + 1, kind)
+        errors += ["%s : « %s » manque" % (where, k) for k in ITEM_NEEDS[kind] if k not in item]
+        errors += ["%s : « %s » sans effet ici" % (where, k) for k in sorted(set(item) - ITEM_ALLOWS[kind] - {"type", "at"})]
+        x, y = item["at"]
+        w, h = item.get("size", (1, 1))
+        if w < 1 or h < 1 or x + w > width or y + h > height:
+            errors.append("%s : sort de l'écran de %d x %d" % (where, width, height))
+        if "range" in item and item["range"][0] >= item["range"][1]:
+            errors.append("%s : « range » va du plus petit au plus grand" % where)
+        if "entity" in item:
+            e = find(item["entity"], where)
+            if e and kind in ITEM_NUMERIC and e["kind"] != KIND_NUMBER:
+                errors.append("%s : « %s » n'est pas un nombre" % (where, item["entity"]))
+            if e and "format" in item and (e["kind"] != KIND_NUMBER or not FORMAT.match(item["format"])):
+                errors.append("%s : format refusé « %s » (attendu %%.0f à %%.3f, sur un nombre)" % (where, item["format"]))
+        if "text" in item:
+            for ref in REFERENCE.findall(item["text"]):
+                find(ref, where)
+            if re.search(r"[{}]", REFERENCE.sub("", item["text"])):
+                errors.append("%s : accolade mal fermée dans « %s »" % (where, item["text"]))
+        for ref in item.get("color_if", {}):
+            e = find(ref, where)
+            if e and e["kind"] != KIND_BINARY:
+                errors.append("%s : « color_if » attend une entité binaire, pas « %s »" % (where, ref))
+    return errors
+
+
+def load_screen(path, entities):
+    screen = read_yaml(path)
+    against_schema(screen, "screen.schema.json", path)
+    errors = screen_errors(screen, entities)
+    if errors:
+        raise Refused(["%s : %s" % (path, m) for m in errors])
+    return screen
+
+
+# --- Génération -----------------------------------------------------------------------------------------
+
+def c_name(text):
+    return re.sub(r"[^A-Z0-9]+", "_", text.upper()).strip("_")
+
+
+def c_str(text):
+    """Une chaîne C en UTF-8. json.dumps échappe guillemets et barres ; ses \\u n'existent pas ici."""
+    return json.dumps(text, ensure_ascii=False)
+
+
+def c_entity(e, voc, prefix=""):
+    cls = e.get("class")
+    unit = voc["classes"][cls]["unit"] if e["kind"] == KIND_NUMBER and cls else e.get("unit", "")
+    return "    { %s, OIC_KIND_%s, OIC_CLASS_%s, %s, %d, %s, %s }," % (
+        c_str(prefix + e["name"]), c_name(e["kind"]), c_name(cls) if cls else "NONE", c_str(unit),
+        e.get("precision", 0), c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
+
+
+def generate_c(doc, board, clicks, voc):
+    entities = expand(doc["provides"], board)
+    classes = list(voc["classes"]) + voc["binary_classes"]
+    fits = [c for c in clicks if not connector_errors(c, board)]
+    link = board.get("mikrobus_link") or {}
+    out = [
+        "/* ENGENDRÉ par OpenIsnoClick (tools/gen_click.py c). Ne pas modifier, ne pas commettre. */",
+        "#pragma once", "#include <stddef.h>", "#include <stdint.h>", "",
+        "typedef enum { %s } oic_kind_t;" % ", ".join("OIC_KIND_" + c_name(k) for k in KINDS), "",
+        "/* Classes de Home Assistant (device_class) ; NONE : pas de classe. */",
+        "typedef enum {", "    OIC_CLASS_NONE = 0,"]
+    out += ["    OIC_CLASS_%s," % c_name(c) for c in classes]
+    out += ["    OIC_CLASS_COUNT", "} oic_class_t;", "",
+            "/* Par classe : son device_class et son state_class dans Home Assistant (\"\" = aucun). */",
+            "static const struct { const char *device_class, *state_class; } OIC_CLASSES[OIC_CLASS_COUNT] = {",
+            '    [OIC_CLASS_NONE] = { "", "" },']
+    out += ["    [OIC_CLASS_%s] = { %s, %s }," % (c_name(c), c_str(c), c_str(voc["classes"].get(c, {}).get("state_class", ""))) for c in classes]
+    out += ["};", "",
+            "typedef struct {", "    const char *name;          /* un nom à {…} est un modèle, rempli à l'exécution */",
+            "    oic_kind_t kind;", "    oic_class_t cls;", "    const char *unit;", "    uint8_t precision;",
+            "    const char *label_fr, *label_en;", "} oic_entity_t;", "",
+            "/* Ce que le firmware expose, sur cette carte. */",
+            "static const oic_entity_t OIC_FIRMWARE_ENTITIES[] = {"]
+    out += [c_entity(e, voc) for e in entities]
+    out += ["};", "#define OIC_FIRMWARE_ENTITY_COUNT (sizeof OIC_FIRMWARE_ENTITIES / sizeof OIC_FIRMWARE_ENTITIES[0])", "",
+            "typedef struct { const char *name; oic_class_t cls; const char *label_fr, *label_en; } oic_input_t;",
+            "#define OIC_INPUT_COUNT %d" % len(doc.get("consumes", []))]
+    if doc.get("consumes"):
+        out += ["/* Ce que le firmware sait utiliser. Jamais branché d'office : l'utilisateur choisit. */",
+                "static const oic_input_t OIC_INPUTS[OIC_INPUT_COUNT] = {"]
+        out += ["    { %s, OIC_CLASS_%s, %s, %s }," % (c_str(i["name"]), c_name(i["class"]), c_str(i["label"]["fr"]), c_str(i["label"]["en"])) for i in doc["consumes"]]
+        out += ["};"]
+    out += ["", "typedef struct {", "    const char *id, *name, *mpn, *compatible;", "    uint8_t i2c_address;       /* 0 : pas sur l'I2C */",
+            "    uint16_t period_s;", "    const oic_entity_t *entities;", "    size_t entity_count;", "} oic_click_t;", ""]
+    for c in fits:
+        if c.get("provides"):
+            out += ["static const oic_entity_t OIC_%s_ENTITIES[] = {" % c_name(c["id"])]
+            out += [c_entity(e, voc, CLICK_PREFIX) for e in c["provides"]] + ["};"]
+    out += ["", "/* Les Click qui marchent sur cette carte : broches, bus et courant vérifiés. */",
+            "#define OIC_CLICK_COUNT %d" % len(fits)]
+    if fits:
+        out += ["static const oic_click_t OIC_CLICKS[OIC_CLICK_COUNT] = {"]
+        for c in fits:
+            table = "OIC_%s_ENTITIES" % c_name(c["id"])
+            out += ["    { %s, %s, %s, %s, 0x%02X, %d, %s, %d }," % (
+                c_str(c["id"]), c_str(c["name"]), c_str(c["mpn"]), c_str(c["chips"][0]["compatible"]),
+                c["chips"][0].get("address", 0), c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])))]
+        out += ["};"]
+    if link.get(BUS_I2C):
+        bus = board[link[BUS_I2C]]
+        out += ["", "/* Le bus I2C câblé jusqu'au mikroBUS. */", "#define OIC_I2C_SDA %d" % bus["sda"], "#define OIC_I2C_SCL %d" % bus["scl"]]
+    return "\n".join(out) + "\n"
+
+
+def generate_ts(voc):
+    lines = ["// ENGENDRÉ par OpenIsnoClick (tools/gen_click.py ts). Ne pas modifier.", "export const ENTITY_CLASS = {"]
+    lines += ["  %s: '%s'," % (c, c) for c in list(voc["classes"]) + voc["binary_classes"]]
+    lines += ["} as const;", "export type EntityClass = (typeof ENTITY_CLASS)[keyof typeof ENTITY_CLASS];", "",
+              "/** L'unité imposée par classe ; une classe binaire n'en a pas. */", "export const CLASS_UNIT = {"]
+    lines += ["  %s: %s," % (c, json.dumps(v["unit"], ensure_ascii=False)) for c, v in voc["classes"].items()]
+    lines += ["} as const satisfies Partial<Record<EntityClass, string>>;"]
+    return "\n".join(lines) + "\n"
+
+
+def read_board(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def write(path, text):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(text, encoding="utf-8")
+
+
+def cmd_check(_args, voc):
+    print("%d Click valide(s)" % len(load_clicks(voc)))
+
+
+def cmd_entities(args, voc):
+    doc = load_entities(args[0], voc)
+    entities = expand(doc["provides"], read_board(args[1])) if len(args) > 1 else doc["provides"]
+    for e in entities:
+        print("%-28s %-7s %s" % (e["name"], e["kind"], e.get("class", "")))
+
+
+def cmd_screen(args, voc):
+    entities = expand(load_entities(args[1], voc)["provides"], read_board(args[2]))
+    if len(args) > 3:
+        click = next((c for c in load_clicks(voc) if c["id"] == args[3]), None)
+        if click is None:
+            raise Refused(["Click inconnue : %s" % args[3]])
+        entities += [{**e, "name": CLICK_PREFIX + e["name"]} for e in click.get("provides", [])]
+    print("%s : valide" % load_screen(args[0], entities)["screen"])
+
+
+def cmd_c(args, voc):
+    doc, board, clicks = load_entities(args[0], voc), read_board(args[1]), load_clicks(voc)
+    for c in clicks:
+        for m in connector_errors(c, board):
+            print("non proposée : " + m, file=sys.stderr)
+    write(args[2], generate_c(doc, board, clicks, voc))
+
+
+def cmd_ts(args, voc):
+    write(args[0], generate_ts(voc))
+
+
+COMMANDS = {"check": (cmd_check, 0, 0), "entities": (cmd_entities, 1, 2), "screen": (cmd_screen, 3, 4), "c": (cmd_c, 3, 3), "ts": (cmd_ts, 1, 1)}
+
+
+def main(argv):
+    name, args = (argv[0] if argv else ""), argv[1:]
+    if name not in COMMANDS or not COMMANDS[name][1] <= len(args) <= COMMANDS[name][2]:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        COMMANDS[name][0](args, vocabulary())
+    except Refused as r:
+        for m in r.errors:
+            print("REFUSÉ " + m, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

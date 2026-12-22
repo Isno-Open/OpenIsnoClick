@@ -1,0 +1,27 @@
+/* Le C engendré compile sans avertissement et dit ce que les déclarations disent. */
+#include <assert.h>
+#include <string.h>
+#include "oic.h"
+
+static const oic_entity_t *find(const char *name) {
+    for (size_t i = 0; i < OIC_FIRMWARE_ENTITY_COUNT; i++)
+        if (strcmp(OIC_FIRMWARE_ENTITIES[i].name, name) == 0) return &OIC_FIRMWARE_ENTITIES[i];
+    return NULL;
+}
+
+int main(void) {
+    const oic_entity_t *rssi = find("radio.868.rssi");
+    assert(rssi && rssi->cls == OIC_CLASS_SIGNAL_STRENGTH && strcmp(rssi->unit, "dBm") == 0);
+    assert(find("radio.433.rssi") && !find("radio.{band}.rssi") && find("shutter.{id}.opening"));
+    assert(find("room.alarm")->kind == OIC_KIND_BINARY && find("room.alarm")->cls == OIC_CLASS_PROBLEM);
+    assert(OIC_INPUT_COUNT == 1 && OIC_INPUTS[0].cls == OIC_CLASS_ILLUMINANCE);
+    assert(OIC_CLICK_COUNT == 1);
+    const oic_click_t *c = &OIC_CLICKS[0];
+    assert(strcmp(c->id, "veml7700-click") == 0 && c->i2c_address == 0x10 && c->period_s == 30 && c->entity_count == 1);
+    assert(strcmp(c->entities[0].name, "click.illuminance") == 0 && strcmp(c->entities[0].unit, "lx") == 0);
+    assert(strcmp(c->entities[0].label_fr, "Luminosité") == 0);
+    assert(strcmp(OIC_CLASSES[OIC_CLASS_ILLUMINANCE].device_class, "illuminance") == 0);
+    assert(strcmp(OIC_CLASSES[OIC_CLASS_ILLUMINANCE].state_class, "measurement") == 0);
+    assert(OIC_I2C_SDA == 12 && OIC_I2C_SCL == 13);
+    return 0;
+}

@@ -1,6 +1,6 @@
 # OpenIsnoClick : spécification
 
-Brouillon à relire, 21/12/2026. Rien n'est codé ; le dépôt n'est pas créé.
+21/12/2026, mise à jour le 22/12. L'étape 1 (§ 9) est codée ; le reste ne l'est pas.
 
 ## 1. Le but
 
@@ -27,31 +27,32 @@ Ce qui n'existe nulle part et qu'on écrit : un composant ESP-IDF qui **s'ajoute
 
 ### 3.1 Chaque firmware déclare ses entités
 
-Dans son propre dépôt, un fichier `entities.json` validé par le schéma d'OpenIsnoClick :
+Dans son propre dépôt, un fichier `entities.yaml` validé par le schéma d'OpenIsnoClick :
 
-- **ce qu'il expose** : `radio.868.rssi`, `rx.last.protocol`, `shutter.<id>.position` pour OpenProfalux ; `stove.state`, `stove.room_temp`, `stove.power` pour OpenXtraflame ;
+- **ce qu'il expose** : `radio.868.rssi`, `rx.last.protocol`, `shutter.{id}.opening` pour OpenProfalux ; `stove.state`, `stove.room_temp`, `stove.power` pour OpenXtraflame ;
 - **ce qu'il sait consommer** : une entrée typée, par exemple pour OpenXtraflame `room_temperature` (classe `temperature`) qui peut servir de sonde d'ambiance à la consigne ; pour OpenProfalux, plus tard, une luminosité (`illuminance`) pour fermer au soleil.
 
 Cette déclaration est aussi la documentation du firmware : la boutique peut en tirer « compatible avec ».
 
 ### 3.2 Chaque Click déclare ses entités
 
-Dans OpenIsnoClick, `clicks/<id>.json` :
+Dans OpenIsnoClick, `clicks/<id>.yaml` :
 
 - **l'assemblage matériel** : les puces (`compatible` du pilote, adresse I2C ou CS SPI), les broches par **nom mikroBUS** (`PWM`, `RST`, `INT`…), la tension, le courant, l'état initial des broches ;
 - **les entités fournies** par un capteur : nom, classe, précision ;
 - **les entités consommées** par un écran : aucune en propre, c'est l'écran YAML qui les désigne (§ 5).
 
-```json
-{
-  "id": "sht40-click",
-  "chips": [{ "compatible": "sensirion,sht4x", "bus": "i2c", "address": "0x44" }],
-  "power": { "rail": "3v3", "max_ma": 2 },
-  "provides": [
-    { "name": "temperature", "class": "temperature", "precision": 1 },
-    { "name": "humidity",    "class": "humidity",    "precision": 0 }
-  ]
-}
+```yaml
+id: sht40-click
+name: SHT40 Click
+mpn: MIKROE-4496
+chips:
+  - { compatible: "sensirion,sht4x", bus: i2c, address: 0x44 }
+power: { rail: 3v3, max_ma: 5 }
+period_s: 60
+provides:
+  - { name: temperature, kind: number, class: temperature, precision: 1, label: { fr: Température, en: Temperature } }
+  - { name: humidity, kind: number, class: humidity, precision: 0, label: { fr: Humidité, en: Humidity } }
 ```
 
 ### 3.3 Le branchement se fait par correspondance
@@ -62,7 +63,7 @@ Dans OpenIsnoClick, `clicks/<id>.json` :
 
 ## 4. Le vocabulaire et les unités
 
-- **Le vocabulaire est celui de Home Assistant** : `device_class`, `state_class`. Il vit **une seule fois**, dans un schéma JSON d'OpenIsnoClick, et un générateur en tire les énumérations C (firmwares) et TypeScript (interfaces). Aucune chaîne `"temperature"` écrite à la main.
+- **Le vocabulaire est celui de Home Assistant** : `device_class`, `state_class`. Il vit **une seule fois**, dans `schema/vocabulary.yaml`, et un générateur en tire les énumérations C (firmwares) et TypeScript (interfaces). Aucune chaîne `"temperature"` écrite à la main.
 - **Une unité canonique par classe, imposée** (comme les canaux de Zephyr) : `temperature` en °C, `humidity` en %, `pressure` en hPa, `illuminance` en lx, `carbon_dioxide` en ppm. Une Click qui déclarerait une autre unité est **refusée à la construction**, ou passe par un convertisseur unique déclaré. La correspondance se fait alors sur la classe seule, sans risque de mélanger °C et °F.
 - La conversion d'affichage, si un utilisateur la veut, reste à Home Assistant.
 
@@ -72,6 +73,7 @@ Un écran se décrit en YAML, à la manière d'un tableau de bord HA : chaque é
 
 ```yaml
 screen: radio-live
+size: [96, 96]
 items:
   - type: text
     text: "ISNO"
@@ -87,7 +89,7 @@ items:
     at: [2, 75]
   - type: entity
     entity: click.temperature
-    format: "%.1f °C"
+    format: "%.1f"
     at: [2, 85]
 ```
 
@@ -99,7 +101,7 @@ items:
 
 ## 6. Ce qui se passe au branchement
 
-1. **À la construction** : le générateur lit `boards/<carte>.json` (le connecteur mikroBUS), les `clicks/*.json` et les écrans YAML, vérifie chaque Click contre le connecteur (broche présente, bus câblé, courant dans le budget, unité canonique) et engendre les tables C. Tous les pilotes déclarés sont compilés dans l'image.
+1. **À la construction** : le générateur lit `boards/<carte>.json` (le connecteur mikroBUS), les `clicks/*.yaml` et les écrans YAML, vérifie chaque Click contre le connecteur (broche présente, bus câblé, courant dans le budget, unité canonique) et engendre les tables C. Tous les pilotes déclarés sont compilés dans l'image.
 2. **Dans l'interface** : « Carte sur le mikroBUS : aucune / OLED C / SHT40 / … », la liste venant des Click compatibles avec la carte. Plus tard, la puce ClickID la reconnaît seule ; jamais de détection par adresse I2C.
 3. **Au démarrage** : le composant initialise la Click choisie, la lit au rythme déclaré, publie ses entités.
 4. **Vers Home Assistant** : découverte MQTT par appareil ; la Click apparaît comme sous-appareil du boîtier, ses entités comme composants. Une Click retirée est effacée.
@@ -137,7 +139,7 @@ Décision d'Olivier, 21/12 : on n'embarque pas tous les pilotes dans le firmware
 
 Le plus simple d'abord (décision d'Olivier, 21/12) : capteurs et Ethernet n'ont besoin que d'une déclaration et d'un pilote qui existe déjà ; l'écran demande un moteur de dessin et des descriptions, il vient en dernier.
 
-1. Le schéma d'entités, le vocabulaire et le générateur ; `entities.json` d'OpenProfalux.
+1. Le schéma d'entités, le vocabulaire et le générateur ; `entities.yaml` d'OpenProfalux et d'OpenXtraflame.
 2. **Ethernet par une Click RJ45** (pilote `esp_eth` d'ESP-IDF, puce SPI) : la Super passe sur le câble, le Wi-Fi s'efface. Annoncé « bientôt » sur la page de la Super le 21/12.
 3. Le premier capteur I2C (SHT40, pilote esp-idf-lib) et la découverte HA.
 4. OpenXtraflame (sonde d'ambiance).
@@ -151,4 +153,4 @@ Le plus simple d'abord (décision d'Olivier, 21/12) : capteurs et Ethernet n'ont
 3. **Entités d'action** (un bouton sur une Click qui commande un volet) : maintenant ou plus tard ? Proposé : plus tard, capteurs et écrans d'abord.
 4. **Plusieurs fournisseurs de la même classe** (deux températures) : règle de choix déclarée, ou choix obligatoire dans les réglages ? Proposé : choix dans les réglages, jamais deviné.
 5. **Licences** : le vocabulaire HA et les descriptions Zephyr sont sous Apache 2.0, nos firmwares en GPL-3.0 ou MIT : vérifier qu'on peut reprendre la liste des classes (des faits, a priori sans problème) et s'inspirer des descriptions.
-6. **Format des déclarations de Click** : notre JSON (proposé), avec le manifeste ClickID en plus quand il existe, ou l'inverse.
+6. **Tranché le 22/12 : tout ce qu'on écrit à la main est en YAML** (Click, entités, écrans), validé par des schémas JSON. Seules les cartes (`boards/*.json`) gardent leur format, partagé avec le launcher.

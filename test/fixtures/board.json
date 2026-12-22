@@ -1,0 +1,7 @@
+{
+  "id": "demo-board",
+  "radios": [{ "band": "868" }, { "band": "433" }],
+  "i2c": { "sda": 12, "scl": 13 },
+  "mikrobus": { "an": 8, "rst": 40, "cs": 34, "sck": 36, "miso": 37, "mosi": 35, "pwm": 38, "int": 39 },
+  "mikrobus_link": { "i2c": "i2c", "max_ma_3v3": 200 }
+}

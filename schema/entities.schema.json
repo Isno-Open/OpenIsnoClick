@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Entités d'un firmware (entities.yaml, dans son dépôt) et entités fournies par une Click. Propriétaire : OpenIsnoClick. Les classes et les unités se contrôlent contre schema/vocabulary.yaml.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["firmware", "provides"],
+  "properties": {
+    "firmware": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
+    "provides": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity" } },
+    "consumes": { "type": "array", "items": { "$ref": "#/$defs/input" } }
+  },
+  "$defs": {
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fr", "en"],
+      "properties": { "fr": { "type": "string", "minLength": 1 }, "en": { "type": "string", "minLength": 1 } }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "label"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^([a-z][a-z0-9_]*|\\{[a-z]+\\})(\\.([a-z][a-z0-9_]*|\\{[a-z]+\\}))*$" },
+        "kind": { "enum": ["number", "text", "enum", "binary"] },
+        "class": { "type": "string" },
+        "unit": { "type": "string" },
+        "precision": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "values": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
+        "instances": { "enum": ["board.radios", "runtime"] },
+        "label": { "$ref": "#/$defs/label" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "class", "label"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "class": { "type": "string" },
+        "label": { "$ref": "#/$defs/label" }
+      }
+    }
+  }
+}

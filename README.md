@@ -6,34 +6,76 @@ Utilisé en sous-module par [OpenProfalux](https://github.com/Isno-Open/OpenProf
 
 ## Ce qu'on ne refait pas
 
-- **La description matérielle des Click** : on reprend le format des **manifestes ClickID** de MikroElektronika (dérivé de Greybus), qui décrit déjà broches, bus et pilote. Une Click sans manifeste en reçoit un ici, dans le même format.
 - **Les pilotes de capteurs** : on s'appuie sur les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib) (MIT), qui couvrent déjà SHT4x, BME680, BMP280, VEML7700… On n'écrit un pilote que s'il n'existe nulle part, comme celui de l'écran SSD1351.
 
 ## Le principe
 
-- **La carte hôte déclare son connecteur mikroBUS** (broches, bus, budget d'alimentation) dans sa propre déclaration, `boards/<carte>.json` du firmware.
-- **Chaque Click a une déclaration, en YAML**, dans `clicks/<nom>.yaml` : son manifeste, et ce que **chaque firmware** en fait.
-- **À la construction, la Click est croisée avec le connecteur.** Une broche absente, un bus non câblé ou un courant trop élevé, et elle est refusée.
-- **Le firmware hôte ne contient aucun code propre à une Click.** Il expose ses données sous des noms, publie ce que la déclaration demande, et dessine ce qu'elle décrit.
+Tout est **entité** : une donnée qui a un nom, une nature et, pour une mesure, une classe de Home Assistant.
 
-## Usages déclarés
-
-Une Click déclare son usage firmware par firmware. Un firmware absent de la déclaration ne propose pas la carte.
+- **Chaque firmware déclare ses entités**, dans son propre dépôt (`entities.yaml`) : ce qu'il expose, et ce qu'il sait utiliser.
+- **Chaque Click déclare les siennes**, ici, dans `clicks/<id>.yaml`, avec ses puces, ses broches et son courant.
+- **L'unité vient de la classe** ([schema/vocabulary.yaml](schema/vocabulary.yaml)) : une température est en °C partout. Une autre unité est refusée.
+- **À la construction, la Click est croisée avec la carte hôte** (`boards/<carte>.json` du firmware). Une broche absente, un bus non câblé ou un courant trop élevé, et elle n'est pas proposée.
+- **Une Click et un firmware ne se connaissent pas** : ils se rejoignent par la classe. Rien ne se branche d'office, l'utilisateur choisit.
 
 ```yaml
-id: sht40-click
-manifest: manifests/sht40-click.mnfs
-usages:
-  openprofalux:
-    publish: [temperature, humidity]
-    period_s: 60
-  openxtraflame:
-    publish: [temperature, humidity]
-    period_s: 60
-    room_sensor: temperature   # sert aussi de sonde d'ambiance pour la consigne du poêle
+# clicks/veml7700-click.yaml
+id: veml7700-click
+name: VEML7700 Click
+mpn: MIKROE-3444
+chips:
+  - compatible: vishay,veml7700
+    bus: i2c
+    address: 0x10
+    signature: { register: 0x07, mask: 0xFFFF, value: 0xC481 }
+power: { rail: 3v3, max_ma: 5 }
+period_s: 30
+provides:
+  - name: illuminance
+    kind: number
+    class: illuminance
+    precision: 0
+    label: { fr: Luminosité, en: Illuminance }
 ```
 
-Pour un capteur, l'usage est entièrement décrit : mesures, unités, nom dans Home Assistant, rythme. Une nouvelle Click capteur, c'est un fichier.
+```yaml
+# entities.yaml, dans un firmware
+firmware: openxtraflame
+provides:
+  - name: stove.room_temp
+    kind: number
+    class: temperature
+    precision: 1
+    label: { fr: Température ambiante, en: Room temperature }
+consumes:
+  - name: room_temperature
+    class: temperature
+    label: { fr: "Sonde d'ambiance de la consigne", en: Room probe for the setpoint }
+```
+
+### La carte hôte
+
+Le générateur lit deux blocs de la déclaration de carte : `mikrobus` (le GPIO de chaque broche), et `mikrobus_link`, ce qui arrive jusqu'au connecteur :
+
+```json
+"mikrobus_link": { "i2c": "i2c", "max_ma_3v3": 200 }
+```
+
+`i2c` nomme le bloc de la carte dont le bus est câblé jusqu'au mikroBUS ; `max_ma_3v3` et `max_ma_5v` sont les courants disponibles. Sans ce bloc, aucune Click n'est proposée.
+
+## L'outil
+
+```bash
+python3 tools/gen_click.py check                                  # toutes les Click
+python3 tools/gen_click.py entities entities.yaml carte.json      # les entités d'un firmware sur une carte
+python3 tools/gen_click.py screen ecran.yaml entities.yaml carte.json veml7700-click
+python3 tools/gen_click.py c entities.yaml carte.json oic.h       # les tables C, à la construction
+python3 tools/gen_click.py ts vocabulary.ts                       # le vocabulaire des interfaces
+```
+
+Il ne demande que PyYAML, déjà présent dans l'environnement d'ESP-IDF. Essais : `python3 test/test_gen_click.py` et `test/mutations.sh`.
+
+**État au 22/12/2026** : le socle (déclarations, contrôles, génération). La lecture des capteurs, le dessin des écrans et les plugins viennent ensuite, voir [SPEC.md](SPEC.md) § 9.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 
@@ -41,18 +83,19 @@ Ce qu'affiche un écran se décrit en YAML, à la manière des tableaux de bord 
 
 ```yaml
 screen: radio-live
+size: [96, 96]
 items:
   - type: text
     text: "ISNO"
     at: [2, 1]
   - type: graph
-    source: radio.433.rssi
+    entity: radio.433.rssi
     at: [0, 16]
     size: [96, 24]
     color: orange
     range: [-110, -30]
   - type: graph
-    source: radio.868.rssi
+    entity: radio.868.rssi
     at: [0, 44]
     size: [96, 24]
     color: cyan
@@ -61,11 +104,11 @@ items:
     text: "{rx.last.band} {rx.last.protocol}"
     at: [2, 75]
   - type: text
-    text: "{rx.last.button} {rx.last.rssi} dBm"
+    text: "{rx.last.action} {rx.last.rssi} dBm"
     at: [2, 85]
 ```
 
-Chaque firmware publie son dictionnaire de données (`radio.868.rssi`, `rx.last.protocol`, `shutter.<nom>.position` pour OpenProfalux ; `stove.state`, `stove.room_temp`, `stove.power` pour OpenXtraflame). Les écrans se valident contre un schéma, et aucun code n'est exécuté.
+Chaque firmware publie son dictionnaire de données (`radio.868.rssi`, `rx.last.protocol`, `shutter.{id}.opening` pour OpenProfalux ; `stove.state`, `stove.room_temp`, `stove.power` pour OpenXtraflame). Les écrans se valident contre un schéma, et aucun code n'est exécuté.
 
 ## Premiers usages
 

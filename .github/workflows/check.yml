@@ -1,0 +1,13 @@
+name: Contrôles
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install --break-system-packages PyYAML jsonschema
+      - run: python3 tools/gen_click.py check
+      - run: python3 test/test_gen_click.py
+      - run: test/mutations.sh
