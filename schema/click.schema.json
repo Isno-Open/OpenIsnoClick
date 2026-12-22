@@ -54,6 +54,10 @@
         "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
       }
     },
+    "tested_on": {
+      "$comment": "La vraie carte où cette version du pilote a été essayée. Absent : jamais essayée, et la publication le dit.",
+      "type": "string", "minLength": 1
+    },
     "power": {
       "type": "object",
       "additionalProperties": false,

@@ -1,10 +1,32 @@
-# Les MÊMES essais que sur le poste (test/plugin), mais leur oic_plugin_entry est celui du pilote chargé.
-# La colle de l'Ambient 6 n'est compilée que pour son calcul des lux, sous un autre nom d'entrée.
+# Les MÊMES essais que sur le poste (test/plugin), pour chaque Click de OIC_CLICKS (posé par run.sh), mais leur
+# oic_plugin_entry est celui du pilote chargé depuis la flash. La colle et le pilote officiel ne sont liés que pour
+# les calculs que l'essai appelle directement, sous un autre nom d'entrée.
 set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
-set(GLUE "${ROOT}/clicks/ambient6-click.c")
-idf_component_register(SRCS main.c ambient6.c oledc.c "${GLUE}" "${ROOT}/plugin/mikrosdk/mikrosdk.c" "${OIC_VENDOR}/src/ambient6.c"
-                       INCLUDE_DIRS "${ROOT}/plugin/mikrosdk" "${ROOT}/clicks" "${OIC_VENDOR}/include"
+idf_component_register(SRCS main.c "${ROOT}/plugin/mikrosdk/mikrosdk.c" INCLUDE_DIRS . "${ROOT}/plugin/mikrosdk"
                        PRIV_REQUIRES openisnoclick spi_flash)
-set_source_files_properties("${GLUE}" PROPERTIES COMPILE_OPTIONS "-Doic_plugin_entry=glue_entry;-include;preinit.h;-DPREINIT_SUPPORTED")
 set_source_files_properties("${ROOT}/plugin/mikrosdk/mikrosdk.c" PROPERTIES COMPILE_OPTIONS "-include;preinit.h")
-set_source_files_properties("${OIC_VENDOR}/src/ambient6.c" PROPERTIES COMPILE_OPTIONS "-include;preinit.h;-DPREINIT_SUPPORTED;-w")
+if(CMAKE_BUILD_EARLY_EXPANSION)
+  return()
+endif()
+string(REPLACE "," ";" clicks "${OIC_CLICKS}")
+set(table "")
+set(n 0)
+foreach(id IN LISTS clicks)
+  execute_process(COMMAND python "${ROOT}/tools/build_plugin.py" fetch "${id}" "${OIC_WORK}"
+                  OUTPUT_VARIABLE vendor OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+  file(GLOB official "${vendor}/src/*.c")
+  set(essay "${CMAKE_CURRENT_BINARY_DIR}/${id}.c")
+  file(CONFIGURE OUTPUT "${essay}" CONTENT "#define main click_main_${n}\n#define oic_plugin_entry click_loaded_${n}\n#include \"${ROOT}/test/plugin/${id}.c\"\n")
+  # Une bibliothèque par Click : ses en-têtes ne se mêlent pas à ceux des autres.
+  add_library(click_${n} STATIC "${essay}" "${ROOT}/clicks/${id}.c" ${official})
+  target_include_directories(click_${n} PRIVATE "${ROOT}/plugin/mikrosdk" "${ROOT}/clicks" "${vendor}/include")
+  target_link_libraries(click_${n} PRIVATE idf::openisnoclick)
+  set_source_files_properties("${ROOT}/clicks/${id}.c" PROPERTIES COMPILE_OPTIONS "-Doic_plugin_entry=glue_entry_${n};-include;preinit.h;-DPREINIT_SUPPORTED")
+  set_source_files_properties(${official} PROPERTIES COMPILE_OPTIONS "-include;preinit.h;-DPREINIT_SUPPORTED;-w")
+  target_link_libraries(${COMPONENT_LIB} PRIVATE click_${n})
+  target_link_libraries(click_${n} PRIVATE ${COMPONENT_LIB})
+  string(APPEND table "CLICK(${n}, \"${id}\")\n")
+  math(EXPR n "${n} + 1")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/clicks.inc" CONTENT "${table}")
+target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

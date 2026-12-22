@@ -85,12 +85,17 @@ jobs:
           code=0; python3 tools/catalog.py make /tmp/key.pem /tmp/drivers /tmp/out "${published[@]}" || code=$?
           if [ "$code" = 3 ]; then echo "aucun pilote nouveau"; exit 0; fi
           [ "$code" = 0 ] || exit "$code"
-          cp "$(find /tmp/drivers/vendor -name 'LICENSE*' | head -1)" /tmp/out/LICENSE-mikrosdk_click_v2.md
           python3 - > /tmp/notes.md <<'P'
-          import json
+          import json, shutil
+          from pathlib import Path
           print("Pilotes compilés et signés par la CI, à partir du code relu et fusionné ici.\n")
           for d in json.load(open("/tmp/out/catalog.json"))["drivers"]:
               s = d["source"]
-              print("- **%s** (%s) %s, pilote officiel [%s](https://github.com/%s/tree/%s/%s) non modifié" % (d["name"], d["mpn"], d["version"], s["commit"][:7], s["repo"], s["commit"], s["path"]))
+              print("- **%s** (%s) %s, pilote officiel [%s](https://github.com/%s/tree/%s/%s) non modifié. %s" % (d["name"], d["mpn"], d["version"], s["commit"][:7], s["repo"], s["commit"], s["path"],
+                    "Essayé sur : %s." % d["tested_on"] if d["tested_on"] else "Pas encore essayé sur une vraie carte."))
+              # La licence de chaque dépôt repris part avec ses pilotes.
+              licenses = sorted(Path("/tmp/drivers/vendor", d["id"]).glob("LICENSE*"))
+              if not licenses: raise SystemExit("::error::%s : pas de licence dans %s" % (d["id"], s["repo"]))
+              shutil.copy(licenses[0], "/tmp/out/LICENSE-%s.md" % s["repo"].replace("/", "-"))
           P
           gh release create "drivers-${{ github.run_number }}" /tmp/out/* --target "$GITHUB_SHA" --title "Pilotes du $(date +%d/%m/%Y)" --notes-file /tmp/notes.md --latest

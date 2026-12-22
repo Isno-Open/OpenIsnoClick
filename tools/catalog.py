@@ -42,6 +42,7 @@ def collect(folder):
             raise g.Refused(["%s : l'image ne correspond pas à la déclaration" % click["id"]])
         entries.append({"id": click["id"], "name": click["name"], "mpn": click["mpn"], "version": driver["version"],
                         "abi": head["abi"], "chip": head["chip"], "image_sha256": digest(image),
+                        "tested_on": click.get("tested_on"),
                         "source": {k: driver[k] for k in ("repo", "path", "commit")}})
     return entries
 

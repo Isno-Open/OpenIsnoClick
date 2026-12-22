@@ -101,12 +101,9 @@ Aucun pilote n'est dans le firmware. À chaque fusion sur `main`, la CI compile 
 
 Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses variables (44 octets pour l'Ambient 6), et la protection de la mémoire reste active.
 
-| Click | Pilote | Taille |
-|---|---|---:|
-| Ambient 6 (MIKROE-3444) | luminosité, réglage automatique de la nuit au plein soleil | 3,7 Ko |
-| OLED C (MIKROE-1585) | écran couleur 96 x 96 | 2,2 Ko |
+La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**État au 22/12/2026** : les deux pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Restent le téléchargement par le firmware et le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
+**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Restent le téléchargement par le firmware et le moteur d'écran, voir [SPEC.md](SPEC.md) § 9.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 

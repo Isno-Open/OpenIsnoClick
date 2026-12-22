@@ -49,6 +49,7 @@ static void expect(uint8_t reg, int n, uint8_t a, uint8_t b, uint8_t c) {
 }
 
 int main(void) {
+    memset(&p, 0, sizeof p);   /* l'émulateur lance cet essai deux fois */
     memset(p.ram, 0xEE, sizeof p.ram);
     const oic_plugin_t *d = oic_plugin_entry(&HOST);
     CHECK(d->kind == OIC_KIND_DISPLAY && !d->read, "pas un écran");

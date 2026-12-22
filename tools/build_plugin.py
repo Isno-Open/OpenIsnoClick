@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Construit le pilote d'une Click : sa colle, la passerelle mikroSDK, et le pilote officiel pris à sa source.
 
+    python3 tools/build_plugin.py list                           # les Click qui ont un pilote
     python3 tools/build_plugin.py fetch <click-id> <dossier>     # le pilote officiel, au commit déclaré
     python3 tools/build_plugin.py build <click-id> <dossier>     # <dossier>/<click-id>.oicp (pas encore signé)
 
@@ -101,7 +102,19 @@ def build(click, out):
     return image
 
 
+def driven():
+    return [c["id"] for c in g.load_clicks(g.vocabulary()) if "driver" in c]
+
+
 def main(argv):
+    if argv == ["list"]:
+        try:
+            print("\n".join(driven()))
+        except g.Refused as r:
+            for m in r.errors:
+                print("REFUSÉ " + m, file=sys.stderr)
+            return 1
+        return 0
     if len(argv) != 3 or argv[0] not in ("fetch", "build"):
         print(__doc__, file=sys.stderr)
         return 2
