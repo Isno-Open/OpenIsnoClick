@@ -18,7 +18,7 @@ import sign_plugin  # noqa: E402
 
 def image(click, body=b"\0" * 8):
     size = struct.calcsize(build_plugin.IMAGE_HEAD) + len(body)
-    head = struct.pack(build_plugin.IMAGE_HEAD, 0x5043494F, 1, 9, size, 0, 0, 0, 0, 0, click["id"].encode(), click["driver"]["version"].encode())
+    head = struct.pack(build_plugin.IMAGE_HEAD, 0x5043494F, 1, 9, size, 0, 0, 0, 0, 0, 0, click["id"].encode(), click["driver"]["version"].encode())
     return head + body
 
 
@@ -77,9 +77,10 @@ class Tools(unittest.TestCase):
         catalog.against_published(catalog.collect(self.dir), published)
         (self.dir / (self.clicks[0]["id"] + ".oicp")).write_bytes(image(self.clicks[0], b"\1" * 8))
         self.refused("monter `driver.version`", lambda: catalog.make(self.key, self.dir, self.dir / "o", published))
-        published["drivers"][0]["version"] = "0.9.10"
+        major = catalog.numbers(self.clicks[0]["driver"]["version"])[0]
+        published["drivers"][0]["version"] = "%d.9.10" % (major - 1)
         catalog.against_published(catalog.collect(self.dir), published)   # 1.0.0 est plus récent que 0.9.10
-        published["drivers"][0]["version"] = "1.0.1"
+        published["drivers"][0]["version"] = "%d.0.0" % (major + 1)
         self.refused("plus ancienne", lambda: catalog.against_published(catalog.collect(self.dir), published))
 
     def test_wrong_key_and_wrong_image(self):
@@ -88,6 +89,22 @@ class Tools(unittest.TestCase):
         c = dict(self.clicks[0], driver=dict(self.clicks[0]["driver"], version="9.9.9"))
         (self.dir / (c["id"] + ".oicp")).write_bytes(image(c))
         self.refused("ne correspond pas", lambda: catalog.collect(self.dir))
+
+    def test_pins_agree(self):
+        h = (ROOT / "plugin" / "oic_plugin.h").read_text()
+        enum = re.search(r"typedef enum \{([^}]*)\} oic_pin_t;", h).group(1)
+        self.assertEqual([n.lower() for n in re.findall(r"OIC_PIN_(\w+)", enum)], [*g.PINS, "count"])
+
+    def test_index_and_contract_agree(self):
+        """Le firmware demande l'index de son contrat, sous le nom qu'on publie."""
+        abi = re.search(r"#define OIC_PLUGIN_ABI\s+(\d+)u", (ROOT / "plugin" / "oic_plugin.h").read_text()).group(1)
+        self.assertIn('INDEX_URL RELEASES "index-%s.txt"' % abi, (ROOT / "openisnoclick" / "src" / "oic_runtime.c").read_text())
+        self.assertIn('HEAD "%s"' % catalog.INDEX_HEAD, (ROOT / "openisnoclick" / "src" / "oic_index.c").read_text())
+        self.assertEqual(catalog.make(self.key, self.dir, self.dir / "o", {}), 0)
+        lines = (self.dir / "o" / "index-1.txt").read_text().splitlines()   # le contrat que portent les images de l'essai
+        self.assertEqual([l.split("|")[0] for l in lines[1:]], [c["id"] for c in self.clicks])
+        for l in lines[1:]:
+            self.assertEqual(int(l.split("|")[3]), (self.dir / "o" / (l.split("|")[0] + ".oicp")).stat().st_size)
 
     def test_addresses_agree(self):
         """plugin.ld et oic_plugin.h disent les mêmes adresses : deux fichiers, une seule vérité."""

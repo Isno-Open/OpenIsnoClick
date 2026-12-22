@@ -1,6 +1,6 @@
 # OpenIsnoClick : spécification
 
-21/12/2026, mise à jour le 22/12. L'étape 1 (§ 9) est codée ; le reste ne l'est pas.
+21/12/2026, mise à jour le 22/12. Les capteurs sont codés, de la reconnaissance au téléchargement ; l'écran ne l'est pas. Où ce texte et le code diffèrent, le code et le README disent vrai.
 
 ## 1. Le but
 

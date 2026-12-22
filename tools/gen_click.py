@@ -31,6 +31,10 @@ BUS_I2C, BUS_SPI, BUS_UART = "i2c", "spi", "uart"
 # Les champs que le bloc d'un bus porte dans la déclaration de carte.
 BUS_FIELDS = {BUS_I2C: ("sda", "scl"), BUS_UART: ("tx", "rx")}
 SPI_PINS = ("sck", "miso", "mosi", "cs")
+BUS_PINS = {BUS_I2C: BUS_FIELDS[BUS_I2C], BUS_SPI: SPI_PINS, BUS_UART: BUS_FIELDS[BUS_UART]}
+# L'ordre d'oic_pin_t (plugin/oic_plugin.h), que test/test_plugin_tools.py compare.
+PINS = ("an", "rst", "cs", "sck", "miso", "mosi", "pwm", "int", "rx", "tx", "scl", "sda")
+INDEX_SEPARATOR = "|"
 RAIL_BUDGET = {"3v3": "max_ma_3v3", "5v": "max_ma_5v"}
 # Le préfixe sous lequel les entités d'une Click rejoignent celles du firmware.
 CLICK_PREFIX = "click."
@@ -330,77 +334,80 @@ def c_str(text):
 
 
 def c_entity(e, voc, prefix=""):
-    cls = e.get("class")
+    cls = e.get("class", "")
     rule = voc["classes"][cls] if e["kind"] == KIND_NUMBER and cls else {}
     values = e.get("values", [])
     table = "(const char *const[]){ %s }" % ", ".join(map(c_str, values)) if values else "NULL"
-    return "    { %s, OIC_KIND_%s, OIC_CLASS_%s, %s, %s, %d, %d, %s, %d, %s, %s }," % (
-        c_str(prefix + e["name"]), c_name(e["kind"]), c_name(cls) if cls else "NONE",
+    return "    { %s, OIC_KIND_%s, %s, %s, %s, %d, %d, %d, %s, %s, %s }," % (
+        c_str(prefix + e["name"]), c_name(e["kind"]), c_str(cls),
         c_str(rule.get("unit", e.get("unit", ""))), c_str(e.get("state_class", rule.get("state_class", ""))),
-        e.get("precision", 0), "category" in e, table, len(values), c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
+        e.get("precision", 0), "category" in e, len(values), table, c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
 
 
-def generate_c(doc, board, clicks, voc):
-    entities = expand(doc["provides"], board)
-    classes = list(voc["classes"]) + voc["binary_classes"]
-    fits = [c for c in clicks if not connector_errors(c, board)]
+def needed_pins(click):
+    """Les broches mikroBUS que la Click emploie, bus compris."""
+    return set(click.get("pins", {})) | {p for chip in click["chips"] for p in BUS_PINS[chip["bus"]]}
+
+
+def pin_mask(pins):
+    return sum(1 << PINS.index(p) for p in pins)
+
+
+def generate_c(doc, board, voc):
+    """Ce que le firmware sait de lui-même et de sa carte. Aucune Click : chacune arrive avec son pilote."""
+    pins, link = board.get("mikrobus") or {}, board.get("mikrobus_link") or {}
     out = [
         "/* ENGENDRÉ par OpenIsnoClick (tools/gen_click.py c). Ne pas modifier, ne pas commettre. */",
-        "#pragma once", "#include <stddef.h>", "#include <stdint.h>", "",
-        "typedef enum { %s } oic_kind_t;" % ", ".join("OIC_KIND_" + c_name(k) for k in KINDS), "",
-        "/* Classes de Home Assistant (device_class) ; NONE : pas de classe. */",
-        "typedef enum {", "    OIC_CLASS_NONE = 0,"]
-    out += ["    OIC_CLASS_%s," % c_name(c) for c in classes]
-    out += ["    OIC_CLASS_COUNT", "} oic_class_t;", "",
-            "/* Le device_class de Home Assistant de chaque classe (\"\" = aucun). */",
-            "static const char *const OIC_DEVICE_CLASS[OIC_CLASS_COUNT] = {",
-            '    [OIC_CLASS_NONE] = "",']
-    out += ["    [OIC_CLASS_%s] = %s," % (c_name(c), c_str(c)) for c in classes]
-    out += ["};", "",
-            "typedef struct {", "    const char *name;          /* un nom à {…} est un modèle, rempli à l'exécution */",
-            "    oic_kind_t kind;", "    oic_class_t cls;", "    const char *unit;",
-            "    const char *state_class;   /* Home Assistant ; \"\" = aucun */", "    uint8_t precision;",
-            "    uint8_t diagnostic;        /* 1 : entité de diagnostic, à ranger à part */",
-            "    const char *const *values;  /* OIC_KIND_ENUM : la valeur courante est un rang dans cette liste */",
-            "    uint8_t value_count;",
-            "    const char *label_fr, *label_en;", "} oic_entity_t;", "",
-            "/* Ce que le firmware expose, sur cette carte. */",
-            "static const oic_entity_t OIC_FIRMWARE_ENTITIES[] = {"]
-    out += [c_entity(e, voc) for e in entities]
+        "#pragma once", '#include "oic_types.h"', "",
+        "/* Classes de Home Assistant (device_class). */"]
+    out += ["#define OIC_CLASS_%s %s" % (c_name(c), c_str(c)) for c in list(voc["classes"]) + voc["binary_classes"]]
+    out += ["", "/* Ce que le firmware expose, sur cette carte. */", "static const oic_entity_t OIC_FIRMWARE_ENTITIES[] = {"]
+    out += [c_entity(e, voc) for e in expand(doc["provides"], board)]
     out += ["};", "#define OIC_FIRMWARE_ENTITY_COUNT (sizeof OIC_FIRMWARE_ENTITIES / sizeof OIC_FIRMWARE_ENTITIES[0])", "",
-            "typedef struct { const char *name; oic_class_t cls; const char *label_fr, *label_en; } oic_input_t;",
+            "typedef struct { const char *name, *device_class, *label_fr, *label_en; } oic_input_t;",
             "#define OIC_INPUT_COUNT %d" % len(doc.get("consumes", []))]
     if doc.get("consumes"):
         out += ["/* Ce que le firmware sait utiliser. Jamais branché d'office : l'utilisateur choisit. */",
                 "static const oic_input_t OIC_INPUTS[OIC_INPUT_COUNT] = {"]
         out += ["    { %s, OIC_CLASS_%s, %s, %s }," % (c_str(i["name"]), c_name(i["class"]), c_str(i["label"]["fr"]), c_str(i["label"]["en"])) for i in doc["consumes"]]
         out += ["};"]
-    out += ["", "typedef struct {", "    const char *id, *name, *mpn, *compatible;", "    uint8_t i2c_address;       /* 0 : pas sur l'I2C */",
-            "    uint8_t id_register;       /* la signature : registre lu, bits retenus, valeur attendue */",
-            "    uint16_t id_mask, id_value;   /* id_mask 0 : la Click ne se reconnaît pas seule, elle se choisit */",
-            "    uint16_t period_s;", "    const oic_entity_t *entities;", "    size_t entity_count;",
-            "    uint16_t width, height;    /* un écran ; 0 : un capteur */", "} oic_click_t;", ""]
-    for c in fits:
-        if c.get("provides"):
-            out += ["static const oic_entity_t OIC_%s_ENTITIES[] = {" % c_name(c["id"])]
-            out += [c_entity(e, voc, CLICK_PREFIX) for e in c["provides"]] + ["};"]
-    out += ["", "/* Les Click qui marchent sur cette carte : broches, bus et courant vérifiés. */",
-            "#define OIC_CLICK_COUNT %d" % len(fits)]
-    if fits:
-        out += ["static const oic_click_t OIC_CLICKS[OIC_CLICK_COUNT] = {"]
-        for c in fits:
-            table = "OIC_%s_ENTITIES" % c_name(c["id"])
-            sign = c["chips"][0].get("signature", {"register": 0, "mask": 0, "value": 0})
-            screen = c.get("display", {"width": 0, "height": 0})
-            out += ["    { %s, %s, %s, %s, 0x%02X, 0x%02X, 0x%04X, 0x%04X, %d, %s, %d, %d, %d }," % (
-                c_str(c["id"]), c_str(c["name"]), c_str(c["mpn"]), c_str(c["chips"][0]["compatible"]),
-                c["chips"][0].get("address", 0), sign["register"], sign["mask"], sign["value"], c.get("period_s", 0), table if c.get("provides") else "NULL", len(c.get("provides", [])),
-                screen["width"], screen["height"])]
-        out += ["};"]
+    wired = {p for p in PINS if isinstance(pins.get(p), int)}
     bus = linked_bus(board, BUS_I2C)
+    gpio = {p: pins[p] for p in wired}
     if bus:
-        out += ["", "/* Le bus I2C câblé jusqu'au mikroBUS. */", "#define OIC_I2C_SDA %d" % bus["sda"], "#define OIC_I2C_SCL %d" % bus["scl"]]
+        gpio.update({p: bus[p] for p in BUS_FIELDS[BUS_I2C]})
+    out += ["", "/* Le connecteur mikroBUS de cette carte : GPIO de chaque broche (ordre d'oic_pin_t, -1 : absente), les",
+            " * broches présentes, un bit chacune, et le courant disponible. */",
+            "#define OIC_PIN_GPIOS { %s }" % ", ".join(str(gpio.get(p, -1)) for p in PINS),
+            "#define OIC_BOARD_PINS 0x%03X" % pin_mask(gpio)]
+    out += ["#define OIC_MAX_MA_%s %d" % (rail.upper(), link.get(key) or 0) for rail, key in RAIL_BUDGET.items()]
+    if bus:
+        out += ["#define OIC_I2C_SDA %d" % bus["sda"], "#define OIC_I2C_SCL %d" % bus["scl"]]
     return "\n".join(out) + "\n"
+
+
+def generate_click_c(click, voc):
+    """La déclaration d'une Click, en C : compilée dans son pilote."""
+    chip, provides = click["chips"][0], click.get("provides", [])
+    sign, screen = chip.get("signature", {"register": 0, "mask": 0, "value": 0}), click.get("display", {"width": 0, "height": 0})
+    out = ["/* ENGENDRÉ depuis clicks/%s.yaml (tools/gen_click.py). */" % click["id"], '#include "oic_types.h"', ""]
+    if provides:
+        out += ["static const oic_entity_t ENTITIES[] = {"] + [c_entity(e, voc, CLICK_PREFIX) for e in provides] + ["};"]
+    out += ["const oic_click_t OIC_CLICK = {",
+            "    %s, %s, %s, %s, 0x%02X, 0x%02X, 0x%04X, 0x%04X, %d, %d, %d, %s, %d," % (
+                *(c_str(t) for t in (click["id"], click["name"], click["mpn"], chip["compatible"])), chip.get("address", 0),
+                sign["register"], sign["mask"], sign["value"], click.get("period_s", 0), screen["width"], screen["height"],
+                "ENTITIES" if provides else "NULL", len(provides)), "};"]
+    return "\n".join(out) + "\n"
+
+
+def index_line(click, abi, size):
+    """Une Click dans l'index que lisent les firmwares : une ligne, pour être lue au fil de l'eau (oic_index.h)."""
+    chip = click["chips"][0]
+    sign = chip.get("signature", {"register": 0, "mask": 0, "value": 0})
+    return INDEX_SEPARATOR.join(map(str, (
+        click["id"], click["driver"]["version"], abi, size, "display" if "display" in click else "sensor", chip.get("address", 0),
+        sign["register"], sign["mask"], sign["value"], click["power"]["rail"], click["power"]["max_ma"], pin_mask(needed_pins(click)), click["name"])))
 
 
 def generate_ts(voc):
@@ -448,11 +455,7 @@ def cmd_screen(args, voc):
 
 
 def cmd_c(args, voc):
-    doc, board, clicks = load_entities(args[0], voc), read_board(args[1]), load_clicks(voc)
-    for c in clicks:
-        for m in connector_errors(c, board):
-            print("non proposée : " + m, file=sys.stderr)
-    write(args[2], generate_c(doc, board, clicks, voc))
+    write(args[2], generate_c(load_entities(args[0], voc), read_board(args[1]), voc))
 
 
 def cmd_ts(args, voc):

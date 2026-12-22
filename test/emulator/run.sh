@@ -20,7 +20,7 @@ import struct, sys
 from pathlib import Path
 root, work = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path.insert(0, str(root / "tools"))
-import build_plugin as b, sign_plugin as s
+import build_plugin as b, gen_click as g, sign_plugin as s
 images = [(work / (n + ".oicp")).read_bytes() for n in sys.argv[3:]]
 victim = images[0]   # n'importe lequel : ce qu'on refuse est la tête ou la signature, pas la Click
 key, other = work / "test.pem", work / "other.pem"
@@ -32,13 +32,17 @@ assert s.verify(work / "test.pub.pem", good)
 flipped = bytearray(good); flipped[len(victim) // 2] ^= 1
 assert not s.verify(work / "test.pub.pem", bytes(flipped))
 # Même ordre que REFUSED_* dans main.c. Un emplacement reste vide à la fin.
-slots = [s.sign(key, i) for i in images] + [bytes(flipped), s.sign(other, victim), victim,
+signed = [s.sign(key, i) for i in images]
+slots = signed + [bytes(flipped), s.sign(other, victim), victim,
          s.sign(key, edit("entry", 0x43FC0000 + len(victim))), s.sign(key, edit("ram_addr", 0x50000000)), s.sign(key, edit("chip", 5))]
 flash = bytearray((work / "flash.bin").read_bytes())
-assert 0x400000 + (len(slots) + 1) * 0x10000 <= len(flash), "trop de pilotes pour 8 Mo : %d" % len(images)
+assert 0x400000 + (len(slots) + 2) * 0x10000 <= len(flash), "trop de pilotes pour 8 Mo : %d" % len(images)
 for i, d in enumerate(slots):
     at = 0x400000 + i * 0x10000
     flash[at:at + 0x10000] = d.ljust(0x10000, b"\xff")
+# L'index publié, dans le dernier emplacement : main.c joue GitHub avec.
+index = "\n".join(["OIC-INDEX 1"] + [g.index_line(c, b.read_head(i)["abi"], len(d)) for c, i, d in zip(g.load_clicks(g.vocabulary()), images, signed)]) + "\n"
+flash[-0x10000:] = index.encode().ljust(0x10000, b"\0")
 (work / "flash.bin").write_bytes(flash)
 P
 # Un seul fil : à plusieurs, QEMU 9.2 plante parfois lui-même quand la MMU change pendant l'exécution.
@@ -47,5 +51,5 @@ timeout "$limit" qemu-system-xtensa -nographic -machine esp32s3 -accel tcg,threa
 pid=$!
 for _ in $(seq "$limit"); do sleep 1; grep -qaE "EMULATEUR :|Guru|abort\(\)|Rebooting" "$work/qemu.log" && break; kill -0 $pid 2>/dev/null || break; done
 sleep 1; kill $pid 2>/dev/null || true
-tr -d '\r' < "$work/qemu.log" | grep -aE "OK$|ÉCHEC|refusé|chargé|Guru|abort|EXCVADDR|Backtrace" | sed 's/\x1b\[[0-9;]*m//g' | head -60
+tr -d '\r' < "$work/qemu.log" | grep -aE "OK$|ÉCHEC|refusé|chargé|téléchargement :|Guru|abort|EXCVADDR|Backtrace" | sed 's/\x1b\[[0-9;]*m//g' | head -60
 grep -qa "EMULATEUR : OK" "$work/qemu.log"

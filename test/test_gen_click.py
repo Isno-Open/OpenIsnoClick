@@ -219,6 +219,38 @@ class Schema(Base):
             mini_schema.validate(1, {"multipleOf": 2}, g.SCHEMA)
 
 
+class Index(Base):
+    """Écrit en Python, lu en C : le même fichier, sur le poste."""
+
+    def test_the_firmware_reads_what_we_publish(self):
+        clicks = g.load_clicks(self.voc)
+        text = "\n".join(["OIC-INDEX 1"] + [g.index_line(c, 2, 1000 + i) for i, c in enumerate(clicks)]) + "\n"
+        exe = Path(self.tmp.name) / "i"
+        subprocess.run(["cc", "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-I", str(ROOT / "openisnoclick/include"),
+                        str(HERE / "index.c"), str(ROOT / "openisnoclick/src/oic_index.c"), "-o", str(exe)], check=True)
+        run = lambda t: subprocess.run([str(exe)], input=t, capture_output=True, text=True)
+        r = run(text)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        want = []
+        for i, c in enumerate(clicks):
+            chip = c["chips"][0]
+            sign = chip.get("signature", {"register": 0, "mask": 0, "value": 0})
+            fits = not g.connector_errors(c, self.board)
+            want.append("%s %s %d %d %d %d %d %d %d [%s] %d" % (c["id"], c["driver"]["version"], 2, 1000 + i, "display" in c, chip.get("address", 0),
+                                                              sign["register"], sign["mask"], sign["value"], c["name"], fits))
+        self.assertEqual(r.stdout.splitlines(), want)
+        by_id = {l.split("|")[0]: int(l.split("|")[11]) for l in text.splitlines()[1:]}
+        self.assertEqual((by_id["ambient6-click"], by_id["oled-c-click"]), (0xC00, 0x0FF))   # SCL et SDA ; SPI et les quatre broches de la dalle
+        line = text.splitlines()[1]
+        fields = line.split("|")
+        for bad in (line + "x" * 200, "|".join(fields[:-1]), "|".join(["../x"] + fields[1:]), "|".join(fields[:3] + ["-1"] + fields[4:]),
+                    "|".join(fields[:5] + ["128"] + fields[6:]), "|".join(fields[:4] + ["autre"] + fields[5:]), ""):
+            r = run(text.replace(line, bad))
+            self.assertEqual((r.returncode, len(r.stdout.splitlines())), (0, len(clicks) - 1), bad)   # sautée, sans perdre les autres
+        self.assertEqual(run("<html>\n" + text).returncode, 1)
+        self.assertEqual(run(text[:-5]).returncode, 1)   # coupé en route
+
+
 class Command(Base):
     """Les contrôles sont APPELÉS par la commande, pas seulement justes à part."""
 
@@ -228,23 +260,17 @@ class Command(Base):
     def test_generated_c_compiles_and_matches(self):
         header = Path(self.tmp.name) / "oic.h"
         self.assertEqual(self.run_cmd("c", FIX / "entities.yaml", FIX / "board.json", header).returncode, 0)
-        exe = Path(self.tmp.name) / "t"
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", self.tmp.name, str(HERE / "main.c"), "-o", str(exe)], check=True)
+        exe, click = Path(self.tmp.name) / "t", Path(self.tmp.name) / "click.c"
+        click.write_text(g.generate_click_c(g.load_click(VEML, self.voc), self.voc))
+        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", self.tmp.name, "-I", str(ROOT / "plugin"), str(HERE / "main.c"), str(click), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
-
-    def test_click_not_fitting_is_left_out_and_said(self):
-        board = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
-        header = Path(self.tmp.name) / "oic.h"
-        r = self.run_cmd("c", FIX / "entities.yaml", board, header)
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("non proposée", r.stderr)
-        self.assertIn("#define OIC_CLICK_COUNT 0", header.read_text())
 
     def test_link_to_a_missing_bus(self):
         board = self.file("b.json", json.dumps(edit(self.board, ["i2c"], None)))
         header = Path(self.tmp.name) / "oic.h"
         self.assertEqual(self.run_cmd("c", FIX / "entities.yaml", board, header).returncode, 0)
         self.assertNotIn("OIC_I2C_SDA", header.read_text())
+        self.assertIn("#define OIC_BOARD_PINS 0x0FF", header.read_text())
 
     def test_screen_refuses_a_click_that_does_not_fit(self):
         board = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
