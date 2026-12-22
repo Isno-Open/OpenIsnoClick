@@ -31,5 +31,6 @@ mutate "un demi-relais accepté" ' || (kind == OIC_KIND_SWITCH && v != 0 && v !=
 mutate "ordre pour une mesure accepté" '!oic_takes_orders(kind) || ' ''
 mutate "ordre d'un autre boîtier accepté" 'memcmp(topic, start, head) != 0 || ' ''
 mutate "sous-topic pris pour une entité" " || memchr(topic + head, '/', n)" ''
+mutate "ancienne liste gardée telle quelle" "if (strchr(one, '/')) oic_list_add" "if (one[0]) oic_list_add"
 echo "$count témoin(s)"
 exit "$fail"

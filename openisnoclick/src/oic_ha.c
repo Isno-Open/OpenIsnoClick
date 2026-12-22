@@ -161,3 +161,11 @@ char *oic_item_split(char *item) {
     *slash = 0;
     return slash + 1;
 }
+void oic_list_upgrade(const char *stored, char *list, size_t cap) {
+    char one[OIC_ITEM_MAX], item[OIC_ITEM_MAX];
+    list[0] = 0;
+    while (oic_list_next(&stored, one, sizeof one)) {
+        if (strchr(one, '/')) oic_list_add(list, cap, one);
+        else if (oic_item(OIC_KIND_NUMBER, one, item, sizeof item)) oic_list_add(list, cap, item);
+    }
+}

@@ -66,5 +66,7 @@ char *oic_item_split(char *item);
  * effacer celles d'une Click partie, même après un redémarrage. */
 bool oic_list_has(const char *list, const char *item);
 bool oic_list_add(char *list, size_t cap, const char *item);
+/* La même liste, au format d'aujourd'hui : avant les ordres, elle n'avait que des slugs, tous des mesures. */
+void oic_list_upgrade(const char *stored, char *list, size_t cap);
 /* Le premier de la liste à partir de *at, qui avance. Faux : fini. */
 bool oic_list_next(const char **at, char *item, size_t cap);

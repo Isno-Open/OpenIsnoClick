@@ -109,6 +109,9 @@ int main(void) {
     SAME(list, "temperature,humidity");
     const char *at = list;
     CHECK(oic_list_next(&at, slug, sizeof slug) && !strcmp(slug, "temperature") && oic_list_next(&at, slug, sizeof slug) && !strcmp(slug, "humidity") && !oic_list_next(&at, slug, sizeof slug), "parcours");
+    char upgraded[64];
+    oic_list_upgrade("humidity,switch/relay_1,sensor/humidity,temperature", upgraded, sizeof upgraded);
+    SAME(upgraded, "sensor/humidity,switch/relay_1,sensor/temperature");
     if (!s_fail) puts("Home Assistant : OK");
     return s_fail;
 }

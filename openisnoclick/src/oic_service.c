@@ -138,12 +138,14 @@ void oic_service_apply(const oic_service_host_t *host, const char *choice, bool 
 
 /* Ce que Home Assistant connaît déjà. */
 static void announced_load(char *list) {
+    char stored[ANNOUNCED_MAX] = "";
     nvs_handle_t h;
-    size_t n = ANNOUNCED_MAX;
+    size_t n = sizeof stored;
     list[0] = 0;
     if (nvs_open(s_host->nvs_namespace, NVS_READONLY, &h) != ESP_OK) return;
-    if (nvs_get_str(h, NVS_ANNOUNCED, list, &n) != ESP_OK) list[0] = 0;
+    if (nvs_get_str(h, NVS_ANNOUNCED, stored, &n) != ESP_OK) stored[0] = 0;
     nvs_close(h);
+    oic_list_upgrade(stored, list, ANNOUNCED_MAX);
 }
 static void announced_save(const char *list) {
     nvs_handle_t h;
@@ -181,11 +183,11 @@ void oic_service_announce(void) {
             if (oic_list_has(a->after, a->item)) continue;
             char split[OIC_ITEM_MAX];
             strcpy(split, a->item);
-            const char *slug = oic_item_split(split), *component = split;
-            if (!slug) { slug = a->item; component = oic_ha_component(OIC_KIND_NUMBER); }   /* liste d'avant les ordres : des mesures */
+            const char *slug = oic_item_split(split);
+            if (!slug) continue;
             bool kept = false;   /* le même nom, d'une autre nature : sa valeur sert encore, seule l'ancienne annonce part */
             for (int i = 0; running && i < n; i++) kept = kept || strcmp(a->m[i].slug, slug) == 0;
-            const bool gone = oic_ha_config_topic(&a->box, component, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
+            const bool gone = oic_ha_config_topic(&a->box, split, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
                               && (kept || (oic_ha_topic(&a->box, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")));
             if (!gone) oic_list_add(a->after, sizeof a->after, a->item);   /* à refaire */
         }
