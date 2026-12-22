@@ -9,6 +9,7 @@ faux est refusé, rien n'est interprété dans le boîtier. Format : README.md, 
 """
 import argparse
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -65,8 +66,18 @@ def ranks(entity):
     return {g.KIND_ENUM: entity.get("values"), g.KIND_BINARY: BINARY_WORDS}.get(entity["kind"])
 
 
+def as_float(x):
+    """Le nombre tel que le boîtier le garde, sur 32 bits : deux bornes trop proches s'y confondent."""
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
 def references(item):
     return [item["entity"]] if item["type"] == ENTITY else REFERENCE.findall(item.get("text", ""))
+
+
+def column_ms(graph):
+    """Le temps que montre un point de large."""
+    return graph["span_s"] * 1000 // graph["size"][0] if "span_s" in graph else COLUMN_MS
 
 
 def room(item, width):
@@ -118,9 +129,9 @@ def screen_errors(screen, entities):
                 bad("sort de l'écran de %d x %d", width, height)
             if kind == GRAPH and h > GRAPH_H_MAX:
                 bad("%d points de haut au plus", GRAPH_H_MAX)
-            if kind == GRAPH and w and item.get("span_s", w) * 1000 // w < COLUMN_MS:
+            if kind == GRAPH and w and column_ms(item) < COLUMN_MS:
                 bad("« span_s » trop court : %d ms par point au moins", COLUMN_MS)
-        if "range" in item and item["range"][0] >= item["range"][1]:
+        if "range" in item and as_float(item["range"][0]) >= as_float(item["range"][1]):
             bad("« range » va du plus petit au plus grand")
         for name in [item[k] for k in ("color",) if k in item] + list(item.get("color_if", {}).values()):
             if name not in colors:
@@ -209,7 +220,7 @@ def c_widget(item, known, colors, icons):
         ".x = %d, .y = %d, .w = %d, .h = %d" % (*item["at"], w, h), ".scale = %d" % scale,
         ".align = OIC_ALIGN_%s" % item.get("align", "left").upper(),
         ".color = 0x%04X" % colors[item.get("color", DEFAULT_COLOR)],
-        ".low = %.6ff, .high = %.6ff" % tuple(item.get("range", (0, 100)))]
+        ".low = %.9ef, .high = %.9ef" % tuple(item.get("range", (0, 100)))]
     if kind in NUMERIC:
         fields.append(".entity = %s" % g.c_str(item["entity"]))
     if "empty" in item:
@@ -217,7 +228,7 @@ def c_widget(item, known, colors, icons):
     if kind == ICON:
         fields.append(".icon = (const uint8_t[]){ %s }" % ", ".join("0x%02X" % b for b in icons[item["icon"]]))
     if kind == GRAPH:
-        fields.append(".column_ms = %d" % (item["span_s"] * 1000 // w if "span_s" in item else COLUMN_MS))
+        fields.append(".column_ms = %d" % column_ms(item))
     if kind in (TEXT, ENTITY):
         fields += table("parts", "oic_part_t", parts(item, known))
     fields += rules("when", lambda n, v: ranks(known[n]).index(v)) + rules("color_if", lambda n, v: colors[v])

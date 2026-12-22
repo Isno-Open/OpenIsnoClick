@@ -113,7 +113,7 @@ La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dern
 
 ## Écrans décrits, comme les cartes de Home Assistant
 
-Un écran est **un fichier YAML**, à la manière des tableaux de bord de Home Assistant : chaque élément a un `type` et se relie à une **donnée du firmware**. Un moteur commun ([oic_view.h](openisnoclick/include/oic_view.h)) le dessine. 
+Un écran est **un fichier YAML**, à la manière des tableaux de bord de Home Assistant : chaque élément a un `type` et se relie à une **donnée du firmware**. Un moteur commun ([oic_view.h](openisnoclick/include/oic_view.h)) le dessine.
 
 ![Radio en direct, volet qui descend, poêle : trois écrans de 96 x 96 points](docs/screens.png)
 

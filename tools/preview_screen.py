@@ -109,12 +109,35 @@ def png(image, zoom):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")
 
 
-def play(view, values):
-    """Rejoue les listes, une valeur par colonne, puis montre le dernier instant."""
-    steps = max([len(v) for v in values.values() if isinstance(v, list)] + [1])
-    for i in range(steps):
-        at = lambda v: v if not isinstance(v, list) else v[i - steps + len(v)] if i - steps + len(v) >= 0 else None
-        view.update({k: at(v) for k, v in values.items()}, i * TICK_MS)
+def play(view, screen, values):
+    """Rejoue les listes, une valeur par colonne de sa courbe, puis montre le dernier instant."""
+    column = {i["entity"]: s.column_ms(i) for i in screen["items"] if i["type"] == s.GRAPH}
+    period = {k: column.get(k, TICK_MS) for k, v in values.items() if isinstance(v, list)}
+    end = max([(len(values[k]) - 1) * ms for k, ms in period.items()] + [0])
+
+    def at(k, now):
+        if k not in period:
+            return values[k]
+        rank = len(values[k]) - 1 - (end - now) // period[k]
+        return values[k][rank] if rank >= 0 else None
+
+    for now in range(0, end + 1, min(period.values(), default=TICK_MS)):
+        view.update({k: at(k, now) for k in values}, now)
+
+
+def value_errors(values, entities):
+    """Une valeur d'exemple que l'entité ne peut pas avoir."""
+    known, errors = {e["name"]: e for e in entities}, []
+    for name, given in values.items():
+        if name not in known:
+            errors.append("entité inconnue « %s »" % name)
+            continue
+        words, text = s.ranks(known[name]), known[name]["kind"] in (g.KIND_TEXT, g.KIND_TIMESTAMP)
+        for v in given if isinstance(given, list) else [given]:
+            fits = v in words if words else isinstance(v, str) if text else isinstance(v, (int, float)) and not isinstance(v, bool)
+            if v is not None and not fits:
+                errors.append("%s ne vaut jamais « %s »" % (name, v))
+    return errors
 
 
 def main(argv):
@@ -127,14 +150,14 @@ def main(argv):
         voc = g.vocabulary()
         entities = g.expand(g.load_entities(a.entities, voc)["provides"], g.read_board(a.board))
         screen, values = s.load_screen(a.screen, entities), g.read_yaml(a.values)
-        unknown = set(values) - {e["name"] for e in entities}
-        if unknown:
-            raise g.Refused(["%s : entité inconnue « %s »" % (a.values, n) for n in sorted(unknown)])
+        errors = value_errors(values, entities)
+        if errors:
+            raise g.Refused(["%s : %s" % (a.values, m) for m in errors])
     except g.Refused as r:
         print("\n".join("REFUSÉ " + m for m in r.errors), file=sys.stderr)
         return 1
     view = Engine([screen], entities, voc).view(screen["screen"])
-    play(view, values)
+    play(view, screen, values)
     Path(a.out).write_bytes(png(view.render(), a.zoom))
     return 0
 

@@ -11,7 +11,7 @@
 #define NO_VALUE     "--"
 #define ELLIPSIS     ".."
 #define HOLE         0xFFu   /* une colonne de courbe sans mesure : rien n'est dessiné, un trou dit la vérité */
-/* Un appel en retard d'une colonne la répète ; au-delà, personne n'a mesuré. */
+/* Un appel en retard d'une colonne vaut aussi pour elle ; au-delà, personne n'a mesuré. */
 #define LATE_COLUMNS 2u
 #define PI           3.14159265f
 
@@ -124,13 +124,15 @@ static void push(const oic_widget_t *w, state_t *s, uint8_t height) {
     s->columns[s->head] = height;
     s->head = (uint16_t)((s->head + 1) % w->w);
 }
+static uint8_t height(const oic_widget_t *w, float level) { return isnan(level) ? HOLE : (uint8_t)(level * (float)(w->h - 1) + 0.5f); }
 static void trace(const oic_widget_t *w, state_t *s, uint32_t now) {
-    if (!isnan(s->level) && !(s->peak >= s->level)) s->peak = s->level;
     if (!s->begun) { s->begun = true; s->next_ms = now; }
-    if ((int32_t)(now - s->next_ms) < 0) return;
-    const uint32_t due = (now - s->next_ms) / w->column_ms + 1;
-    const uint8_t height = isnan(s->peak) ? HOLE : (uint8_t)(s->peak * (float)(w->h - 1) + 0.5f);
-    for (uint32_t i = 0; i < due && i < w->w; i++) push(w, s, due <= LATE_COLUMNS || i + 1 == due || i + 1 == w->w ? height : HOLE);
+    const bool wait = (int32_t)(now - s->next_ms) < 0;
+    const uint32_t due = wait ? 0 : (now - s->next_ms) / w->column_ms + 1;
+    /* La crête d'avant va dans la colonne qui l'a vue ; la valeur d'à présent, dans la dernière. */
+    if (due <= 1 || (due <= LATE_COLUMNS && isnan(s->peak))) s->peak = fmaxf(s->peak, s->level);   /* NAN : l'autre */
+    if (wait) return;
+    for (uint32_t i = due > w->w ? due - w->w : 0; i < due; i++) push(w, s, i == 0 ? height(w, s->peak) : i + 1 == due ? height(w, s->level) : HOLE);
     s->next_ms += due * w->column_ms;
     s->peak = NAN;
 }

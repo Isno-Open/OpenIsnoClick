@@ -52,6 +52,7 @@ class Refusals(Screens):
         self.bad(["items", 1, "range"], None, "« range » manque")
         self.bad(["items", 1, "format"], "%.1f", "sans effet ici")
         self.bad(["items", 1, "range"], [-30, -110], "du plus petit au plus grand")
+        self.bad(["items", 1, "range"], [1, 1.00000001], "du plus petit au plus grand")   # le même nombre, dans le boîtier
         self.bad(["items", 1, "span_s"], 47, "trop court")
         self.bad(["items", 3, "color"], "fuchsia", "couleur inconnue")
         self.bad(["items", 3, "color_if"], {"room.alarm": "fuchsia"}, "couleur inconnue")
@@ -235,6 +236,28 @@ class Drawing(Screens):
         slow = {**self.GRAPH, "span_s": 40}   # 2 s par point
         columns = self.graph([(0, -110), (500, -110), (1000, -10), (1500, -110), (2000, -110)], slow)
         self.assertEqual((columns[18], columns[19]), ([18], list(range(8, 19))))
+
+    def test_graph_resumes(self):
+        """Après une absence, une vieille crête reste à sa place : elle ne passe pas pour la valeur d'à présent."""
+        slow = {**self.GRAPH, "span_s": 40}
+        for now, last in ((None, []), (-110, [18])):
+            columns = self.graph([(0, -110), (500, -10), (10000, now)], slow)
+            self.assertEqual((columns[14], columns[15], columns[18], columns[19]), ([18], list(range(8, 19)), [], last))
+
+    def test_small_range(self):
+        bar = {"type": "bar", "entity": "room.opening", "at": [0, 0], "size": [40, 4], "range": [0, 0.0000002], "color": "green"}
+        self.assertEqual(len(self.lit(self.draw({"room.opening": 0.0000001}, bar), GREEN)), 80)
+
+    def test_preview(self):
+        """L'aperçu rejoue une valeur par colonne, au rythme de la courbe, et refuse une valeur impossible."""
+        for span in ({}, {"span_s": 40}, {"span_s": 3600}):
+            item = {**self.GRAPH, **span}
+            view = self.show(item, size=(24, 24))
+            p.play(view, {"items": [item]}, {"radio.868.rssi": [-110, -10] * 10, "room.opening": [1, 2, 3], "room.state": "idle"})
+            self.assertEqual({len([1 for i, _ in self.lit(view.render(), GREEN) if i == x]) for x in range(1, 20)}, {11})
+        self.assertEqual(p.value_errors({"room.state": "idle", "room.alarm": "on", "room.opening": [1, None], "room.seen": "14:32"}, self.entities), [])
+        for name, value in (("room.state", "nonexistent"), ("room.alarm", "yes"), ("room.opening", "many"), ("room.seen", 3), ("room.nothing", 1)):
+            self.assertEqual(len(p.value_errors({name: value}, self.entities)), 1, name)
 
     def test_graph_time(self):
         self.assertEqual([bool(c) for c in self.graph([(0, -60), (1010, -60)]).values()][-3:], [True] * 3)            # un appel en retard
