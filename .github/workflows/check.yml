@@ -11,3 +11,15 @@ jobs:
       - run: python3 tools/gen_click.py check
       - run: python3 test/test_gen_click.py
       - run: test/mutations.sh
+      - run: test/driver/run.sh
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    strategy:
+      matrix: { target: [esp32, esp32s3, esp32c3] }
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" >/dev/null
+          cd test/idf-app && idf.py set-target ${{ matrix.target }} && idf.py build

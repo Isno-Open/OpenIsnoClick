@@ -6,7 +6,7 @@ Utilisé en sous-module par [OpenProfalux](https://github.com/Isno-Open/OpenProf
 
 ## Ce qu'on ne refait pas
 
-- **Les pilotes de capteurs** : on s'appuie sur les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib) (MIT), qui couvrent déjà SHT4x, BME680, BMP280, VEML7700… On n'écrit un pilote que s'il n'existe nulle part, comme celui de l'écran SSD1351.
+- **Les pilotes de capteurs** : on s'appuie sur les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib), qui couvrent déjà SHT4x, BME680, BMP280… On n'écrit un pilote que s'il n'existe pas, comme celui de l'écran SSD1351, ou s'il mesure faux : celui du VEML7700 (voir [veml7700.c](openisnoclick/src/veml7700.c)).
 
 ## Le principe
 
@@ -75,7 +75,21 @@ python3 tools/gen_click.py ts vocabulary.ts                       # le vocabulai
 
 Il ne demande que PyYAML, déjà présent dans l'environnement d'ESP-IDF. Essais : `python3 test/test_gen_click.py` et `test/mutations.sh`.
 
-**État au 22/12/2026** : le socle (déclarations, contrôles, génération). La lecture des capteurs, le dessin des écrans et les plugins viennent ensuite, voir [SPEC.md](SPEC.md) § 9.
+## Dans un firmware
+
+Le dossier `openisnoclick/` est un composant ESP-IDF. Le firmware lui dit où sont ses entités et sa carte, choisit une Click, et reçoit ses mesures :
+
+```c
+#include "oic_runtime.h"
+
+static void on_value(const oic_entity_t *e, float value, void *ctx) { /* Home Assistant, écran... ; NAN : plus de mesure */ }
+
+oic_start("veml7700-click", on_value, NULL);
+```
+
+Exemple complet : [test/idf-app](test/idf-app). Une Click est reconnue par son registre d'identité avant d'être lue ; débranchée, elle est cherchée toutes les 5 secondes.
+
+**État au 22/12/2026** : le socle (déclarations, contrôles, génération) et la lecture du VEML7700, pas encore essayée sur une vraie carte. Le dessin des écrans et les plugins viennent ensuite, voir [SPEC.md](SPEC.md) § 9.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 

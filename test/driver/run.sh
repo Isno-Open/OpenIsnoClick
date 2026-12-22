@@ -5,13 +5,13 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"; trap 'rm -r "$work"' EXIT
 python3 "$root/tools/gen_click.py" c "$root/test/fixtures/entities.yaml" "$root/test/fixtures/board.json" "$work/oic.h" || exit 1
 run() {  # <dossier des sources>
-  cc -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -I "$work" -I "$root/component/include" -I "$1" \
+  cc -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -I "$work" -I "$root/openisnoclick/include" -I "$1" \
      "$root/test/driver/test_veml7700.c" "$1/veml7700.c" "$1/drivers.c" -lm -o "$work/t" && timeout 10 "$work/t"   # une recherche sans fin est un échec
 }
-run "$root/component/src" || exit 1
+run "$root/openisnoclick/src" || exit 1
 fail=0 count=0
 mutate() {  # <description> <texte> <remplacement>
-  mkdir -p "$work/m"; cp "$root"/component/src/veml7700.[ch] "$root/component/src/drivers.c" "$work/m/"
+  mkdir -p "$work/m"; cp "$root"/openisnoclick/src/veml7700.[ch] "$root/openisnoclick/src/drivers.c" "$work/m/"
   python3 - "$work/m/veml7700.c" "$2" "$3" <<'P' || { echo "MUTATION NON APPLIQUÉE : $1"; fail=1; return; }
 import sys
 p, a, b = sys.argv[1:]
