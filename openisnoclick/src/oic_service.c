@@ -28,11 +28,11 @@ static const char *const STATE_NAME[] = {
 };
 
 static const oic_service_host_t *s_host;
-/* Les mesures de la Click s_id et le réglage, sous s_mux : écrits et lus par des tâches différentes. */
+/* Les entités de la mise en marche s_run (oic_info ; 0 : aucune) et le réglage, sous s_mux : écrits et lus par des tâches différentes. */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static oic_measure_t s_measures[MEASURES_MAX];
 static int s_count;
-static char s_id[OIC_ID_MAX];
+static uint32_t s_run;
 static char s_choice[OIC_ID_MAX] = OIC_NONE;
 static bool s_place_taken;
 
@@ -59,9 +59,9 @@ static oic_measure_t measure(const oic_entity_t *e, float value) {
     strlcpy(m.state_class, e->state_class, sizeof m.state_class);
     return m;
 }
-/* Une autre Click : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
+/* Une mise en marche : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
  * pour parties, et Home Assistant oublierait leurs réglages. */
-static void adopt(const oic_click_t *click) {
+static void adopt(const oic_click_t *click, uint32_t run) {
     oic_measure_t *all = malloc(sizeof(oic_measure_t[MEASURES_MAX]));
     if (!all) return;   /* la prochaine mesure réessaiera */
     const int n = click->entity_count < MEASURES_MAX ? (int)click->entity_count : MEASURES_MAX;
@@ -69,13 +69,15 @@ static void adopt(const oic_click_t *click) {
     portENTER_CRITICAL(&s_mux);
     memcpy(s_measures, all, sizeof(oic_measure_t[n]));
     s_count = n;
-    strlcpy(s_id, click->id, sizeof s_id);
+    s_run = run;
     portEXIT_CRITICAL(&s_mux);
     free(all);
 }
 
 static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) {
-    if (strcmp(s_id, click->id) != 0) adopt(click);   /* seule cette tâche change s_id pendant qu'une Click tourne */
+    oic_info_t info;
+    /* Seule cette tâche change s_run pendant qu'une Click tourne. Une autre version du pilote est une autre mise en marche. */
+    if (oic_info(&info) && info.run != s_run) adopt(click, info.run);
     const oic_measure_t m = measure(e, value);
     int i = 0;
     portENTER_CRITICAL(&s_mux);
@@ -99,9 +101,10 @@ static bool order(const char *slug, const char *data, size_t len) {
     portENTER_CRITICAL(&s_mux);
     while (i < s_count && strcmp(s_measures[i].slug, slug) != 0) i++;
     if (i < s_count) kind = s_measures[i].kind;
-    const bool known = i < s_count && s_id[0];
+    const bool known = i < s_count;
+    const uint32_t run = s_run;
     portEXIT_CRITICAL(&s_mux);
-    return known && oic_ha_order_value(kind, data, len, &value) && oic_order((uint32_t)i, value);
+    return known && oic_ha_order_value(kind, data, len, &value) && oic_order(run, (uint32_t)i, value);
 }
 bool oic_service_order(const char *slug, const char *value) { return order(slug, value, strlen(value)); }
 bool oic_service_message(const char *topic, size_t topic_len, const char *data, size_t len) {
@@ -111,14 +114,7 @@ bool oic_service_message(const char *topic, size_t topic_len, const char *data, 
     if (!order(slug, data, len)) ESP_LOGW(TAG, "ordre refusé : %s", slug);
     return true;
 }
-static void on_change(void) {
-    if (oic_state() == OIC_STATE_FETCHING) {   /* une autre version du pilote peut déclarer d'autres mesures */
-        portENTER_CRITICAL(&s_mux);
-        s_id[0] = 0;
-        portEXIT_CRITICAL(&s_mux);
-    }
-    s_host->announce_soon();
-}
+static void on_change(void) { s_host->announce_soon(); }
 
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken) {
     static oic_host_calls_t calls = { .on_value = on_value, .on_change = on_change };
@@ -129,7 +125,7 @@ void oic_service_apply(const oic_service_host_t *host, const char *choice, bool 
     calls.get = host->get;
     portENTER_CRITICAL(&s_mux);
     s_count = 0;
-    s_id[0] = 0;
+    s_run = 0;
     strlcpy(s_choice, choice, sizeof s_choice);
     s_place_taken = place_taken;
     portEXIT_CRITICAL(&s_mux);

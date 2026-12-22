@@ -132,6 +132,8 @@ def generated_glue(click, vendor):
         else:
             cases.append("    case %d: if (value != 0) { %s } else { %s } break;" % (i, order(known, ctx, o["on"], errors), order(known, ctx, o["off"], errors)))
     # Tout éteint avant que le PWM ne sorte, et à l'arrêt.
+    # Un réglage raté ne se cache pas derrière l'extinction qui suit : write_value oublie les échecs d'avant.
+    settled = ["    if (mikrosdk_failed()) return false;"] if orders else []
     off = ["    if (!write_value(%d, 0)) return false;" % names.index(o["sets"]) for o in orders]
     running = [step(known[p + "_pwm_start"][0], "%s_pwm_start(&s_click)" % p)] if orders and p + "_pwm_start" in known else []
     if errors:
@@ -177,7 +179,7 @@ const oic_plugin_t *oic_plugin_entry(const oic_host_t *host) {
     mikrosdk_begin(host);
     return &PLUGIN;
 }
-""" % (click["id"], headers, p, writes, p, p, p.upper(), "\n".join(start + off + running),
+""" % (click["id"], headers, p, writes, p, p, p.upper(), "\n".join(start + settled + off + running),
        "".join("    write_value(%d, 0);\n" % names.index(o["sets"]) for o in orders), reads,
        "read_values" if reads else "NULL", "write_value" if orders else "NULL")
 

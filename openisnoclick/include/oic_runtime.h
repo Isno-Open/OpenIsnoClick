@@ -50,12 +50,15 @@ void oic_stop(void);
 /* Le réseau est là : une recherche en attente reprend aussitôt. */
 void oic_network_ready(void);
 
-/* Commande l'entité de ce rang : 0 ou 1 pour une marche-arrêt, 0 à 100 pour un niveau. Rend tout de suite ; le résultat
- * arrive par on_value. Le dernier ordre donné l'emporte. Faux : aucune Click en marche. */
-bool oic_order(uint32_t entity, float value);
+/* Commande l'entité de ce rang, dans la mise en marche `run` (oic_info) : un ordre préparé pour une autre est refusé. 0 ou 1 pour une marche-arrêt, 0 à 100 pour un niveau. Rend tout de suite ; le résultat
+ * arrive par on_value. Le dernier ordre donné l'emporte. Faux : cette mise en marche est finie. */
+bool oic_order(uint32_t run, uint32_t entity, float value);
 oic_state_t oic_state(void);
 /* Une copie de la déclaration de la Click en marche, sans ses entités ; faux s'il n'y en a pas. */
-typedef struct { char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24]; } oic_info_t;
+typedef struct {
+    char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24];
+    uint32_t run;   /* change à chaque mise en marche, donc avec la Click ou la version de son pilote ; jamais 0 */
+} oic_info_t;
 bool oic_info(oic_info_t *out);
 
 /* Les Click publiées qui marchent sur cette carte, lues dans l'index à l'instant. Faux : index illisible. */

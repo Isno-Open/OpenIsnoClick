@@ -79,6 +79,7 @@ class OneFile(unittest.TestCase):
         self.fails("n'est pas éteinte au démarrage", "relay-click", spoil=[("    if (!write_value(1, 0)) return false;", "    if (!write_value(1, 1)) return false;")])
         self.fails("n'éteint pas tout", "relay-click", spoil=[("    write_value(0, 0);\n", "")])
         self.fails("n'éteint pas tout", "dimmer-click", spoil=[("    write_value(0, 0);\n", "")])
+        self.fails("démarre malgré l'échec", "dimmer-click", spoil=[("    if (mikrosdk_failed()) return false;\n", ""), ("    if (leddriver15_default_cfg(&s_click) != 0) return false;", "    leddriver15_default_cfg(&s_click);")])
         self.fails("démarre allumée", "dimmer-click", spoil=[("    if (!write_value(0, 0)) return false;", "    if (!write_value(0, 100)) return false;")])
         self.fails("ne fait rien", "relay-click", spoil=[("relay_set_state(&s_click, RELAY_NUM_2, RELAY_STATE_ON);", ";")])
         self.fails("la moitié ne change rien", "dimmer-click", spoil=[("(uint32_t)(0.5f + value)", "value > 0 ? 31 : 0")])

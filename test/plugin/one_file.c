@@ -19,7 +19,8 @@ static int s_fail;
 #define SENTINEL -8.25e30f
 
 enum { ZEROS, ONES, NOISE, ANSWERS };   /* ce que répond le bus */
-static struct { int answer; bool dead; uint32_t calls, seed; uint64_t waited_us; bool cs; } bus;
+/* `fail_at` : cet échange-là rate, et lui seul (1 pour le premier ; 0 : aucun). */
+static struct { int answer; uint32_t fail_at, exchanges; bool dead; uint32_t calls, seed; uint64_t waited_us; bool cs; } bus;
 static bool bus_strayed;
 /* Le plus grand ordre de chaque entité : 1 (marche-arrêt), 100 (niveau), 0 (elle se lit). */
 static const float ORDERS[ESSAY_COUNT] = { ESSAY_ORDERS };
@@ -57,7 +58,7 @@ static bool h_i2c(uint8_t address, const uint8_t *tx, size_t nt, uint8_t *rx, si
         bus_strayed = true;   /* le dire une fois suffit */
         CHECK(false, "parle à l'adresse 0x%02X, la déclaration dit 0x%02X", address, (unsigned)ESSAY_ADDRESS);
     }
-    if (bus.dead) { if (nr) memset(rx, 0xFF, nr); return false; }   /* un bus sans personne se lit à 1 */
+    if (bus.dead || ++bus.exchanges == bus.fail_at) { if (nr) memset(rx, 0xFF, nr); return false; }   /* un bus sans personne se lit à 1 */
     for (size_t i = 0; i < nr; i++) rx[i] = answer();
     return true;
 }
@@ -69,7 +70,7 @@ static bool h_spi(const uint8_t *tx, uint8_t *rx, size_t n) {
     wired_calls++;
     CHECK(ESSAY_ADDRESS < 0, "parle en SPI, la déclaration dit I2C");
     CHECK(!bus.cs, "envoi sans sélectionner la puce");
-    if (bus.dead) return false;
+    if (bus.dead || ++bus.exchanges == bus.fail_at) return false;
     for (size_t i = 0; rx && i < n; i++) rx[i] = answer();
     return true;
 }
@@ -126,6 +127,19 @@ static uint64_t ordered(const oic_plugin_t *d, int i, float value) {
     return trace;
 }
 static bool ends_with(const uint8_t *tail, size_t n) { return said_len >= n && memcmp(said + said_len - n, tail, n) == 0; }
+/* Une carte qui commande ne se dit prête que si TOUT son démarrage est passé. */
+static void check_start_failures(const oic_plugin_t *d) {
+    bus.exchanges = bus.fail_at = 0;
+    CHECK(d->start(), "ne redémarre pas");
+    const uint32_t needed = bus.exchanges;
+    for (uint32_t k = 1; k <= needed && k <= 200; k++) {
+        bus.exchanges = 0;
+        bus.fail_at = k;
+        CHECK(!d->start(), "démarre malgré l'échec de l'échange %u sur %u", (unsigned)k, (unsigned)needed);
+    }
+    bus.fail_at = 0;
+    CHECK(d->start(), "ne redémarre pas après un échec");
+}
 /* La carte vient de démarrer. */
 static int check_orders(const oic_plugin_t *d) {
     int given = 0;
@@ -146,6 +160,7 @@ static int check_orders(const oic_plugin_t *d) {
         bus.dead = false;
         ordered(d, i, 0);   /* la suivante se vérifie seule */
     }
+    if (bus.answer != NOISE) check_start_failures(d);
     for (int i = 0; i < ESSAY_COUNT; i++) if (ORDERS[i]) ordered(d, i, ORDERS[i]);
     /* L'arrêt et le démarrage doivent dire à la puce exactement ce que dit « tout éteindre ». */
     static uint8_t off[sizeof said];

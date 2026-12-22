@@ -64,6 +64,15 @@ int main(void) {
     light.kind = OIC_KIND_LEVEL;
     CHECK(oic_ha_config(&box, "X", "MIKROE-4", &light, config, sizeof config) && strstr(config, "\"min\":0,\"max\":100"), "%s", config);
     SAME(oic_ha_component(light.kind), "number");
+    /* Tous les noms à leur longueur la plus grande : l'annonce tient. */
+    oic_box_t wide;
+    oic_measure_t long_light = { .kind = OIC_KIND_LIGHT };
+    char click[40], mpn[24];
+#define FILL(field) (memset(field, 'a', sizeof field - 1), field[sizeof field - 1] = 0)
+    FILL(wide.base); FILL(wide.availability); FILL(wide.uid); FILL(wide.via_device); FILL(wide.label); FILL(click); FILL(mpn);
+    FILL(long_light.slug); FILL(long_light.label);
+    CHECK(oic_ha_config(&wide, click, mpn, &long_light, config, sizeof config), "la plus longue annonce ne tient pas");
+
     char item[OIC_ITEM_MAX], tiny[8] = "";
     CHECK(oic_item(relay.kind, relay.slug, item, sizeof item), "élément");
     SAME(item, "switch/relay_1");

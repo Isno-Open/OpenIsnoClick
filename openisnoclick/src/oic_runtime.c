@@ -38,7 +38,7 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) { (void)id; (
 void oic_stop(void) {}
 void oic_network_ready(void) {}
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
-bool oic_order(uint32_t entity, float value) { (void)entity; (void)value; return false; }
+bool oic_order(uint32_t run, uint32_t entity, float value) { (void)run; (void)entity; (void)value; return false; }
 bool oic_info(oic_info_t *out) { (void)out; return false; }
 
 #else
@@ -103,6 +103,7 @@ static struct {
     TaskHandle_t task;
     SemaphoreHandle_t done;
     volatile bool stopping, online;
+    bool started;                      /* vient de se mettre en marche : lire tout de suite */
     volatile oic_state_t state;
 } s;
 /* Réveille la tâche : un arrêt, un ordre, le réseau. Jamais détruit : un ordre peut arriver d'une autre tâche au moment où
@@ -303,9 +304,11 @@ static void run(void) {
     strlcpy(s_info.id, s.click->id, sizeof s_info.id);
     strlcpy(s_info.name, s.click->name, sizeof s_info.name);
     strlcpy(s_info.mpn, s.click->mpn, sizeof s_info.mpn);
+    if (!++s_info.run) s_info.run = 1;
     s_info_ok = true;
     for (int i = 0; i < VALUES_MAX; i++) { s.orders[i] = NAN; s.done_orders[i] = 0; }   /* un ordre d'avant ne vaut plus */
     portEXIT_CRITICAL(&s_mux);
+    s.started = true;
     set_state(OIC_STATE_RUNNING);
     for (size_t i = 0; i < s.click->entity_count; i++)   /* le pilote démarre tout éteint : le dire */
         if (oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], 0);
@@ -370,8 +373,9 @@ static void task(void *arg) {
     int64_t read_at = 0;   /* un ordre réveille la tâche : il n'avance pas la prochaine lecture */
     load();
     while (!s.stopping) {
-        if (s.state != OIC_STATE_RUNNING) { search(); fails = 0; read_at = 0; }
+        if (s.state != OIC_STATE_RUNNING) search();
         else update();
+        if (s.started) { s.started = false; fails = 0; read_at = 0; }
         if (s.state == OIC_STATE_RUNNING) obey();
         const int64_t period_us = s.state != OIC_STATE_RUNNING ? 0 : s.plugin->read ? s.click->period_s * 1000000ll : PRESENCE_MS * 1000ll;
         if (s.state == OIC_STATE_RUNNING && esp_timer_get_time() >= read_at) {
@@ -445,9 +449,9 @@ void oic_network_ready(void) {
     s.online = true;
     if (s.state == OIC_STATE_WAITING && s_wake) xSemaphoreGive(s_wake);
 }
-bool oic_order(uint32_t entity, float value) {
+bool oic_order(uint32_t run, uint32_t entity, float value) {
     portENTER_CRITICAL(&s_mux);
-    const bool ok = s_info_ok && entity < VALUES_MAX && !isnan(value);
+    const bool ok = s_info_ok && run == s_info.run && entity < VALUES_MAX && !isnan(value);
     if (ok) s.orders[entity] = value;
     portEXIT_CRITICAL(&s_mux);
     if (ok) xSemaphoreGive(s_wake);

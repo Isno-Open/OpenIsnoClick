@@ -8,7 +8,7 @@
 #include "oic_types.h"
 
 #define OIC_TOPIC_MAX   160
-#define OIC_CONFIG_MAX  1100
+#define OIC_CONFIG_MAX  2560   /* une lumière, tous les noms au plus long (test/ha) */
 #define OIC_TEXT_MAX    24
 #define OIC_SLUG_MAX    24
 #define OIC_ITEM_MAX    32   /* « switch/relay_1 » : le composant de Home Assistant, puis le slug */
