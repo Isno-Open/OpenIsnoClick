@@ -14,7 +14,7 @@ Document de conception, 22/12/2026. **Rien n'est encore codé**, sauf la liste d
 | **Se servir autrement d'une Click déjà intégrée** : une autre vue sur l'écran, une mesure qui sert à fermer les volets | on part de la Click et on choisit ce qu'elle fait | à définir avec les firmwares |
 | **Combiner plusieurs Click** : un capteur et un écran | on les ajoute l'une après l'autre | à définir avec les firmwares |
 
-La première ligne se construit d'abord : tout ce qu'il lui faut existe déjà. Les deux autres attendent que les firmwares sachent exécuter ces fichiers.
+La première ligne se construit d'abord : tout ce qu'il lui faut existe déjà. Les deux autres attendent que les firmwares sachent exécuter ces fichiers. La combinaison attend aussi le matériel : l'adaptateur ne porte qu'une Click aujourd'hui, donc l'application n'en propose qu'une.
 
 ## Intégrer une Click, pas à pas
 
