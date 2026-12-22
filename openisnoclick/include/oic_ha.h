@@ -11,6 +11,7 @@
 #define OIC_CONFIG_MAX  1100
 #define OIC_TEXT_MAX    24
 #define OIC_SLUG_MAX    24
+#define OIC_ITEM_MAX    32   /* « switch/relay_1 » : le composant de Home Assistant, puis le slug */
 
 /* Le boîtier, tel que son firmware le nomme déjà dans MQTT et dans Home Assistant. */
 typedef struct {
@@ -50,17 +51,20 @@ bool oic_ha_order_topic(const oic_box_t *box, const char *slug, char *out, size_
 bool oic_ha_order_slug(const oic_box_t *box, const char *topic, size_t len, char *slug, size_t cap);
 /* « ON », « OFF », « 1 », « 0 » ou un nombre, borné selon la nature. Faux : ni l'un ni l'autre. */
 bool oic_ha_order_value(uint32_t kind, const char *data, size_t len, float *value);
-/* Le composant de Home Assistant qui montre cette nature d'entité ; NULL au-delà du dernier rang (pour tout effacer). */
+/* Le composant de Home Assistant qui montre cette nature d'entité. */
 const char *oic_ha_component(uint32_t kind);
-const char *oic_ha_component_at(int rank);
 /* Le topic de découverte de Home Assistant pour cette mesure. */
 bool oic_ha_config_topic(const oic_box_t *box, const char *component, const char *slug, char *out, size_t cap);
 /* L'annonce. La Click est un appareil rattaché au boîtier ; la mesure est indisponible si le boîtier OU la Click ne
  * répond plus. Faux si ça ne tient pas. */
 bool oic_ha_config(const oic_box_t *box, const char *click_name, const char *click_mpn, const oic_measure_t *m, char *out, size_t cap);
-/* La liste des mesures annoncées, « humidity,temperature » : Home Assistant retient les annonces, il faut savoir
+/* « switch/relay_1 » : ce qu'il faut retenir d'une annonce pour l'effacer. */
+bool oic_item(uint32_t kind, const char *slug, char *out, size_t cap);
+/* Coupe l'élément en deux ; NULL s'il n'a pas cette forme. Rend le slug, laisse le composant dans `item`. */
+char *oic_item_split(char *item);
+/* La liste de ce qui est annoncé, « sensor/humidity,switch/relay_1 » : Home Assistant retient les annonces, il faut savoir
  * effacer celles d'une Click partie, même après un redémarrage. */
-bool oic_list_has(const char *list, const char *slug);
-bool oic_list_add(char *list, size_t cap, const char *slug);
+bool oic_list_has(const char *list, const char *item);
+bool oic_list_add(char *list, size_t cap, const char *item);
 /* Le premier de la liste à partir de *at, qui avance. Faux : fini. */
-bool oic_list_next(const char **at, char *slug, size_t cap);
+bool oic_list_next(const char **at, char *item, size_t cap);

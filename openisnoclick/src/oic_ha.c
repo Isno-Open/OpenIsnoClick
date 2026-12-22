@@ -44,13 +44,9 @@ void oic_value_text(const oic_measure_t *m, char *out, size_t cap) {
     else snprintf(out, cap, "%.*f", oic_takes_orders(m->kind) ? 0 : m->precision, (double)m->value);
 }
 
-enum { SENSOR, SWITCH, NUMBER, LIGHT, COMPONENTS };
-static const char *const COMPONENT[COMPONENTS] = { "sensor", "switch", "number", "light" };
-const char *oic_ha_component_at(int rank) { return rank >= 0 && rank < COMPONENTS ? COMPONENT[rank] : NULL; }
 const char *oic_ha_component(uint32_t kind) {
-    return COMPONENT[kind == OIC_KIND_SWITCH ? SWITCH : kind == OIC_KIND_LEVEL ? NUMBER : kind == OIC_KIND_LIGHT ? LIGHT : SENSOR];
+    return kind == OIC_KIND_SWITCH ? "switch" : kind == OIC_KIND_LEVEL ? "number" : kind == OIC_KIND_LIGHT ? "light" : "sensor";
 }
-
 static bool fits(int n, size_t cap) { return n > 0 && (size_t)n < cap; }
 bool oic_ha_topic(const oic_box_t *box, const char *slug, char *out, size_t cap) {
     return fits(snprintf(out, cap, "%s/click/%s", box->base, slug ? slug : "status"), cap);
@@ -147,7 +143,7 @@ bool oic_list_next(const char **at, char *slug, size_t cap) {
     return false;
 }
 bool oic_list_has(const char *list, const char *slug) {
-    char one[OIC_SLUG_MAX];
+    char one[OIC_ITEM_MAX];
     while (oic_list_next(&list, one, sizeof one)) if (strcmp(one, slug) == 0) return true;
     return false;
 }
@@ -157,4 +153,11 @@ bool oic_list_add(char *list, size_t cap, const char *slug) {
     if (used + (used > 0) + strlen(slug) >= cap) return false;
     snprintf(list + used, cap - used, "%s%s", used ? "," : "", slug);
     return true;
+}
+bool oic_item(uint32_t kind, const char *slug, char *out, size_t cap) { return fits(snprintf(out, cap, "%s/%s", oic_ha_component(kind), slug), cap); }
+char *oic_item_split(char *item) {
+    char *slash = strchr(item, '/');
+    if (!slash) return NULL;
+    *slash = 0;
+    return slash + 1;
 }

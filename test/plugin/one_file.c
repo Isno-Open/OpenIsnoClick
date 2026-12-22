@@ -27,6 +27,12 @@ static const float ORDERS[ESSAY_COUNT] = { ESSAY_ORDERS };
 static uint64_t trace;
 #define SELECTS(pin) (ESSAY_SPI && (pin) == OIC_PIN_CS)   /* CS : la sélection d'une puce SPI ; une broche comme une autre sinon */
 static uint32_t wired_calls;   /* échanges sur l'I2C ou le SPI, qui peuvent rater ; une broche, non */
+/* Ce qui passe sur l'I2C ou le SPI, à la suite : c'est par là qu'une puce s'éteint. */
+static uint8_t said[8192];
+static size_t said_len;
+static void say(const uint8_t *data, size_t n) {
+    for (size_t i = 0; i < n && said_len < sizeof said; i++) said[said_len++] = data[i];
+}
 typedef struct { bool level[OIC_PIN_COUNT]; uint32_t hz[OIC_PIN_COUNT]; float duty[OIC_PIN_COUNT]; } pins_t;
 static pins_t pins;
 static void note(const void *data, size_t n) {
@@ -43,6 +49,7 @@ static void used(void) {
 }
 static bool h_i2c(uint8_t address, const uint8_t *tx, size_t nt, uint8_t *rx, size_t nr) {
     note(tx, nt);
+    say(tx, nt);
     used();
     wired_calls++;
     int seen = address;   /* -1 dans la déclaration d'une puce SPI */
@@ -57,6 +64,7 @@ static bool h_i2c(uint8_t address, const uint8_t *tx, size_t nt, uint8_t *rx, si
 static bool h_spi_setup(uint32_t hz, uint8_t mode) { CHECK(hz && mode < 4, "SPI à %u Hz, mode %u", (unsigned)hz, mode); return true; }
 static bool h_spi(const uint8_t *tx, uint8_t *rx, size_t n) {
     note(tx, tx ? n : 0);
+    say(tx, tx ? n : 0);
     used();
     wired_calls++;
     CHECK(ESSAY_ADDRESS < 0, "parle en SPI, la déclaration dit I2C");
@@ -117,6 +125,7 @@ static uint64_t ordered(const oic_plugin_t *d, int i, float value) {
     CHECK(trace != silence, "l'ordre %g de l'entité %d ne fait rien", (double)value, i + 1);
     return trace;
 }
+static bool ends_with(const uint8_t *tail, size_t n) { return said_len >= n && memcmp(said + said_len - n, tail, n) == 0; }
 /* La carte vient de démarrer. */
 static int check_orders(const oic_plugin_t *d) {
     int given = 0;
@@ -138,10 +147,20 @@ static int check_orders(const oic_plugin_t *d) {
         ordered(d, i, 0);   /* la suivante se vérifie seule */
     }
     for (int i = 0; i < ESSAY_COUNT; i++) if (ORDERS[i]) ordered(d, i, ORDERS[i]);
+    /* L'arrêt et le démarrage doivent dire à la puce exactement ce que dit « tout éteindre ». */
+    static uint8_t off[sizeof said];
+    said_len = 0;
+    for (int i = 0; i < ESSAY_COUNT; i++) if (ORDERS[i]) ordered(d, i, 0);
+    const size_t off_len = said_len;
+    memcpy(off, said, off_len);
+    for (int i = 0; i < ESSAY_COUNT; i++) if (ORDERS[i]) ordered(d, i, ORDERS[i]);
+    const bool steady = bus.answer != NOISE;   /* une puce qui répond n'importe quoi peut changer ce qu'on lui dit */
+    said_len = 0;
     d->stop();
-    CHECK(same_pins(&started), "l'arrêt n'éteint pas tout");
+    CHECK(same_pins(&started) && (!steady || ends_with(off, off_len)), "l'arrêt n'éteint pas tout");
+    said_len = 0;
     CHECK(d->start(), "ne redémarre pas après un arrêt");
-    CHECK(same_pins(&started), "redémarre allumée");
+    CHECK(same_pins(&started) && (!steady || ends_with(off, off_len)), "démarre allumée");
     return given;
 }
 

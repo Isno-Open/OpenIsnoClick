@@ -16,7 +16,7 @@
 #define UNKNOWN        "None"        /* pour Home Assistant : pas de valeur */
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
-#define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_SLUG_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
+#define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_ITEM_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
 #define STATUS_MAX     2400
 #define CATALOG_STEP   2048
 #define CATALOG_STACK  8192           /* une poignée de main TLS */
@@ -162,7 +162,7 @@ typedef struct {
     oic_box_t box;
     oic_info_t info;
     oic_measure_t m[MEASURES_MAX];
-    char topic[OIC_TOPIC_MAX], config[OIC_CONFIG_MAX], text[OIC_TEXT_MAX], slug[OIC_SLUG_MAX], before[ANNOUNCED_MAX], after[ANNOUNCED_MAX];
+    char topic[OIC_TOPIC_MAX], config[OIC_CONFIG_MAX], text[OIC_TEXT_MAX], item[OIC_ITEM_MAX], before[ANNOUNCED_MAX], after[ANNOUNCED_MAX];
 } announce_t;
 
 void oic_service_announce(void) {
@@ -177,17 +177,21 @@ void oic_service_announce(void) {
     for (int i = 0; running && i < n; i++) {
         if (!oic_ha_config_topic(&a->box, oic_ha_component(a->m[i].kind), a->m[i].slug, a->topic, sizeof a->topic)
             || !oic_ha_config(&a->box, a->info.name, a->info.mpn, &a->m[i], a->config, sizeof a->config)
-            || !oic_list_add(a->after, sizeof a->after, a->m[i].slug)) continue;
+            || !oic_item(a->m[i].kind, a->m[i].slug, a->item, sizeof a->item) || !oic_list_add(a->after, sizeof a->after, a->item)) continue;
         s_host->publish(a->topic, a->config);
     }
     if (running || removed) {
-        for (const char *at = a->before; oic_list_next(&at, a->slug, sizeof a->slug);) {
-            if (oic_list_has(a->after, a->slug)) continue;
-            bool gone = true;   /* sa nature n'est pas retenue : effacée sous toutes celles qu'elle a pu avoir */
-            for (int k = 0; oic_ha_component_at(k); k++)
-                gone = oic_ha_config_topic(&a->box, oic_ha_component_at(k), a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "") && gone;
-            gone = gone && oic_ha_topic(&a->box, a->slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "");
-            if (!gone) oic_list_add(a->after, sizeof a->after, a->slug);   /* à refaire */
+        for (const char *at = a->before; oic_list_next(&at, a->item, sizeof a->item);) {
+            if (oic_list_has(a->after, a->item)) continue;
+            char split[OIC_ITEM_MAX];
+            strcpy(split, a->item);
+            const char *slug = oic_item_split(split);
+            if (!slug) continue;
+            bool kept = false;   /* le même nom, d'une autre nature : sa valeur sert encore, seule l'ancienne annonce part */
+            for (int i = 0; running && i < n; i++) kept = kept || strcmp(a->m[i].slug, slug) == 0;
+            const bool gone = oic_ha_config_topic(&a->box, split, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")
+                              && (kept || (oic_ha_topic(&a->box, slug, a->topic, sizeof a->topic) && s_host->publish(a->topic, "")));
+            if (!gone) oic_list_add(a->after, sizeof a->after, a->item);   /* à refaire */
         }
         if (strcmp(a->before, a->after) != 0) announced_save(a->after);
     }

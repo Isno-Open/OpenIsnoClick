@@ -64,9 +64,13 @@ int main(void) {
     light.kind = OIC_KIND_LEVEL;
     CHECK(oic_ha_config(&box, "X", "MIKROE-4", &light, config, sizeof config) && strstr(config, "\"min\":0,\"max\":100"), "%s", config);
     SAME(oic_ha_component(light.kind), "number");
-    int parts = 0;
-    while (oic_ha_component_at(parts)) parts++;
-    CHECK(parts == 4 && !oic_ha_component_at(-1), "%d composants", parts);
+    char item[OIC_ITEM_MAX], tiny[8] = "";
+    CHECK(oic_item(relay.kind, relay.slug, item, sizeof item), "élément");
+    SAME(item, "switch/relay_1");
+    const char *part = oic_item_split(item);
+    CHECK(part && !strcmp(part, "relay_1") && !strcmp(item, "switch"), "coupe");
+    CHECK(!oic_item_split(tiny) && !oic_item(relay.kind, relay.slug, tiny, sizeof tiny), "élément sans barre, ou trop long");
+    CHECK(oic_item(OIC_KIND_NUMBER, "abcdefghijklmnopqrstuvw", item, sizeof item), "le plus long nom tient");
     static const struct { const char *topic, *slug; } TOPICS[] = {
         { "openprofalux/salon/click/relay_1/set", "relay_1" }, { "openprofalux/salon/click/relay_1", NULL }, { "openprofalux/salon/click//set", NULL },
         { "openprofalux/salon2/click/relay_1/set", NULL }, { "openprofalux/bureau/click/relay_1/set", NULL }, { "openprofalux/sejou/click/relay_1/set", NULL }, { "openprofalux/salon/click/a/b/set", NULL }, { "openprofalux/salon/click/abcdefghijklmnopqrstuvwxyz/set", NULL },

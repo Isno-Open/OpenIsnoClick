@@ -78,6 +78,8 @@ class OneFile(unittest.TestCase):
         self.fails("ne démarre jamais", "relay-click", spoil=[("case 1:", "case 7:")])
         self.fails("n'est pas éteinte au démarrage", "relay-click", spoil=[("    if (!write_value(1, 0)) return false;", "    if (!write_value(1, 1)) return false;")])
         self.fails("n'éteint pas tout", "relay-click", spoil=[("    write_value(0, 0);\n", "")])
+        self.fails("n'éteint pas tout", "dimmer-click", spoil=[("    write_value(0, 0);\n", "")])
+        self.fails("démarre allumée", "dimmer-click", spoil=[("    if (!write_value(0, 0)) return false;", "    if (!write_value(0, 100)) return false;")])
         self.fails("ne fait rien", "relay-click", spoil=[("relay_set_state(&s_click, RELAY_NUM_2, RELAY_STATE_ON);", ";")])
         self.fails("la moitié ne change rien", "dimmer-click", spoil=[("(uint32_t)(0.5f + value)", "value > 0 ? 31 : 0")])
         self.fails("carte débranchée", "dimmer-click", spoil=[("    }\n    return !mikrosdk_failed();\n}\n\nstatic bool start", "    }\n    return true;\n}\n\nstatic bool start"),
@@ -99,12 +101,14 @@ class OneFile(unittest.TestCase):
             with self.assertRaises(g.Refused) as ctx:
                 g.load_click(path, g.vocabulary())
             self.assertIn(needle, str(ctx.exception))
+        bad("relay-click", "bus: pins", "bus: uart", "pas encore de pilote")
         bad("relay-click", "sets: relay_2", "sets: relay_1", "chaque entité qui se commande")
         bad("relay-click", "name: relay_2, kind: switch", "name: relay_2, kind: light", "« level » et « max »")
         bad("dimmer-click", "[VALUE]", "[\"3\"]", "VALUE doit être")
         bad("dimmer-click", "kind: light", "kind: switch", "« on » et « off »")
         bad("dimmer-click", "address: 0x17 }", "address: 0x17, signature: { register: 0, mask: 255, value: 1 } }", "se choisit à la main")
         bad("dimmer-click", "power:", "period_s: 5\npower:", "period_s")
+        bad("args-click", "provides:\n", "provides:\n  - { name: lamp, kind: light, label: { fr: L, en: L } }\n", "chaque entité qui se commande")
         bad("relay-click", "pins:\n  pwm: { role: relay_1, initial: low }\n  cs: { role: relay_2, initial: low }\n", "", "dit ses broches")
 
     def test_refusals(self):

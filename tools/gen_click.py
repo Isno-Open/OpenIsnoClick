@@ -218,12 +218,11 @@ def load_click(path, voc):
         errors.append("« period_s » va avec les mesures : le rythme de leur lecture")
     if any(k in ORDERS for k in by_name.values()) and any("signature" in c for c in click["chips"]):
         errors.append("une Click qui reçoit des ordres se choisit à la main : pas de « signature »")
-    if "read" in click["driver"]:
-        given = [n for r in click["driver"]["read"] for n in r["gives"]]
+    if {"read", "write"} & set(click["driver"]):   # colle engendrée : elle doit tout couvrir
+        given = [n for r in click["driver"].get("read", []) for n in r["gives"]]
+        orders = click["driver"].get("write", [])
         if sorted(given) != sorted(readable):
             errors.append("« driver.read » doit rendre chaque mesure de « provides », une fois")
-    if "write" in click["driver"]:
-        orders = click["driver"]["write"]
         if sorted(o["sets"] for o in orders) != sorted(n for n, k in by_name.items() if k in ORDERS):
             errors.append("« driver.write » doit régler chaque entité qui se commande, une fois")
         for o in orders:
@@ -236,9 +235,8 @@ def load_click(path, voc):
                 errors.append("%s : VALUE n'a de sens que pour un niveau" % o["sets"])
     if chip["bus"] == BUS_PINS_ONLY and not click.get("pins"):
         errors.append("%s : sans bus, « pins » dit ses broches" % chip["compatible"])
-    if "read" in click["driver"] or "write" in click["driver"]:
-        if chip["bus"] not in (BUS_I2C, BUS_SPI, BUS_PINS_ONLY):
-            errors.append("%s : pas encore de pilote sur ce bus" % chip["compatible"])
+    if chip["bus"] not in (BUS_I2C, BUS_SPI, BUS_PINS_ONLY):
+        errors.append("%s : pas encore de pilote sur ce bus" % chip["compatible"])
     if errors:
         raise Refused(["%s : %s" % (path, m) for m in errors])
     return click

@@ -101,10 +101,13 @@ static struct {
     float orders[VALUES_MAX];          /* demandés, sous s_mux ; NAN : rien à faire */
     float done_orders[VALUES_MAX];     /* en vigueur ; seule la tâche y touche */
     TaskHandle_t task;
-    SemaphoreHandle_t done, wake;      /* wake : un arrêt demandé, ou le réseau arrivé */
+    SemaphoreHandle_t done;
     volatile bool stopping, online;
     volatile oic_state_t state;
 } s;
+/* Réveille la tâche : un arrêt, un ordre, le réseau. Jamais détruit : un ordre peut arriver d'une autre tâche au moment où
+ * la Click s'arrête, et un réveil pour rien ne coûte qu'un tour. */
+static SemaphoreHandle_t s_wake;
 /* La Click en marche, et les ordres qu'elle attend, pour les autres tâches : la déclaration d'origine disparaît avec son pilote. */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static oic_info_t s_info;
@@ -382,7 +385,7 @@ static void task(void *arg) {
             }
         }
         const int64_t left_ms = s.state == OIC_STATE_RUNNING ? (read_at - esp_timer_get_time()) / 1000 : SEARCH_PERIOD_MS;
-        xSemaphoreTake(s.wake, pdMS_TO_TICKS(left_ms > 0 ? left_ms : 1));
+        xSemaphoreTake(s_wake, pdMS_TO_TICKS(left_ms > 0 ? left_ms : 1));
     }
     if (s.state == OIC_STATE_RUNNING) s.plugin->stop();
     xSemaphoreGive(s.done);
@@ -391,6 +394,9 @@ static void task(void *arg) {
 
 static void release(void) {
     const bool online = s.online;
+    portENTER_CRITICAL(&s_mux);   /* d'abord : plus aucun ordre n'est accepté */
+    s_info_ok = false;
+    portEXIT_CRITICAL(&s_mux);
     if (s.dev) i2c_master_bus_rm_device(s.dev);
     if (s.i2c) i2c_del_master_bus(s.i2c);
     if (s.spi) spi_bus_remove_device(s.spi);
@@ -399,11 +405,9 @@ static void release(void) {
     for (int p = 0; p < OIC_PIN_COUNT; p++) if (s.pins_used & 1u << p) gpio_reset_pin(GPIOS[p]);
     forget_index();
     if (s.done) vSemaphoreDelete(s.done);
-    if (s.wake) vSemaphoreDelete(s.wake);
     portENTER_CRITICAL(&s_mux);
-    s_info_ok = false;
-    portEXIT_CRITICAL(&s_mux);
     memset(&s, 0, sizeof s);
+    portEXIT_CRITICAL(&s_mux);
     s.pwm_pin = -1;
     s.online = online;
 }
@@ -411,7 +415,7 @@ static void release(void) {
 void oic_stop(void) {
     if (!s.task) return;
     s.stopping = true;
-    xSemaphoreGive(s.wake);
+    xSemaphoreGive(s_wake);
     xSemaphoreTake(s.done, portMAX_DELAY);
     release();
 }
@@ -431,7 +435,7 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) {
     };
     e = i2c_new_master_bus(&bus, &s.i2c);
 #endif
-    if (e == ESP_OK && (!(s.done = xSemaphoreCreateBinary()) || !(s.wake = xSemaphoreCreateBinary()))) e = ESP_ERR_NO_MEM;
+    if (e == ESP_OK && (!(s.done = xSemaphoreCreateBinary()) || (!s_wake && !(s_wake = xSemaphoreCreateBinary())))) e = ESP_ERR_NO_MEM;
     if (e == ESP_OK && xTaskCreate(task, "click", TASK_STACK, NULL, TASK_PRIORITY, &s.task) != pdPASS) e = ESP_ERR_NO_MEM;
     if (e != ESP_OK) { ESP_LOGE(TAG, "%s : %s", id, esp_err_to_name(e)); s.task = NULL; release(); }
     return e;
@@ -439,14 +443,14 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) {
 
 void oic_network_ready(void) {
     s.online = true;
-    if (s.state == OIC_STATE_WAITING && s.wake) xSemaphoreGive(s.wake);
+    if (s.state == OIC_STATE_WAITING && s_wake) xSemaphoreGive(s_wake);
 }
 bool oic_order(uint32_t entity, float value) {
     portENTER_CRITICAL(&s_mux);
     const bool ok = s_info_ok && entity < VALUES_MAX && !isnan(value);
     if (ok) s.orders[entity] = value;
     portEXIT_CRITICAL(&s_mux);
-    if (ok) xSemaphoreGive(s.wake);
+    if (ok) xSemaphoreGive(s_wake);
     return ok;
 }
 oic_state_t oic_state(void) { return s.state; }
