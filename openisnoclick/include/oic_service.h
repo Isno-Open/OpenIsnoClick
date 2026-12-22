@@ -17,11 +17,12 @@ typedef struct {
     void (*announce_soon)(void);
     /* Les noms du boîtier. Faux : pas encore connus. */
     bool (*box)(oic_box_t *out);
+    const oic_display_t *display;   /* les écrans du firmware ; NULL : aucune Click à écran */
     const char *nvs_namespace;   /* où retenir ce que Home Assistant connaît (clef « click_ha ») */
 } oic_service_host_t;
 
 bool oic_choice_ok(const char *choice);
-/* Met le réglage en service. `place_taken` : le mikroBUS sert à autre chose (un écran), aucune Click n'est cherchée.
+/* Met le réglage en service. `place_taken` : le mikroBUS sert à autre chose, aucune Click n'est cherchée.
  * Peut attendre la fin d'une lecture ou d'un téléchargement. `host` reste lu ensuite : le garder en mémoire. */
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken);
 /* Dit tout à Home Assistant : à chaque connexion MQTT, et après announce_soon. */

@@ -109,7 +109,7 @@ Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses var
 
 La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md). Une application le fera sans écrire de YAML : [app/README.md](app/README.md).
 
-**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Le téléchargement, l'écriture en flash et le chargement passent aussi dans l'émulateur. Le moteur d'écran dessine sur PC ; reste à le brancher sur l'OLED C, voir [SPEC.md](SPEC.md) § 9.
+**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Le téléchargement, l'écriture en flash et le chargement passent aussi dans l'émulateur. L'écran OLED C aussi, jusqu'à l'envoi de l'image.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 
@@ -150,7 +150,16 @@ python3 tools/gen_screen.py check entities.yaml carte.json ecran.yaml
 python3 tools/preview_screen.py ecran.png entities.yaml carte.json valeurs.yaml ecran.yaml
 ```
 
-Le firmware donne ses écrans à la construction (`OIC_SCREENS`), et ses valeurs par une seule fonction (`oic_source_t`). **Pas encore branché sur l'écran OLED C** : c'est l'étape suivante.
+Le firmware donne ses écrans à la construction (`OIC_SCREENS`), et deux fonctions : la valeur d'une donnée, et l'écran à montrer en ce moment avec sa luminosité.
+
+```c
+static const oic_display_t DISPLAY = { .source = value, .pick = pick };
+static const oic_host_calls_t CALLS = { .get = oic_https_get, .on_value = on_value, .display = &DISPLAY };
+oic_start("oled-c-click", &CALLS);   // un écran ne se reconnaît pas seul : il se choisit
+oic_refresh();                       // quelque chose a changé : redessine tout de suite
+```
+
+Le pilote de l'écran se télécharge comme les autres. Tous les écrans de sa taille restent à jour, même cachés : une courbe n'a pas de trou quand on y revient. Seules les bandes qui ont changé partent vers la dalle.
 
 ## Premiers usages
 
