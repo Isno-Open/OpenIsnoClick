@@ -4,7 +4,7 @@
 #  [1] Vishay, fiche du VEML7700, document 84286, rév. 1.8 (28/11/2024), lue le 22/12/2026 : adresse I2C
 #      fixe sur 7 bits 0x10 ; VDD de 2,5 à 3,6 V, donc le rail 3,3 V et jamais le 5 V ; registre 07h
 #      (Device ID), octet de poids faible 81h, octet de poids fort C4h pour cette adresse.
-#  [2] Pilote esp-idf-lib/veml7700 (licence ISC), qui rend la lumière en lux.
+#  [2] Vishay, note d'application 84323 (06/03/2025) : calcul des lux, dans openisnoclick/src/veml7700.c.
 #
 # `max_ma` est un PLAFOND CHOISI, pas un relevé : il couvre la puce et la LED témoin de la carte. À mesurer.
 # `period_s` est un choix : une lumière du jour ne change pas plus vite.

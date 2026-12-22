@@ -108,7 +108,7 @@ items:
 
 ## 7. Les pilotes
 
-- **On n'écrit pas les pilotes de capteurs** : on reprend les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib) (MIT), qui couvrent SHT4x, BME680, BMP280, VEML7700. L'ancien dépôt UncleRus/esp-idf-lib est archivé.
+- **On n'écrit pas les pilotes de capteurs** : on reprend les composants ESP-IDF d'[esp-idf-lib](https://github.com/esp-idf-lib) (MIT), qui couvrent SHT4x, BME680, BMP280. On relit le pilote contre la fiche de la puce avant de le prendre : celui du VEML7700, relu le 22/12, compte 0,0036 lx par pas au lieu de 0,0042, ne corrige pas les fortes lumières et ne règle pas sa sensibilité ; le nôtre le remplace. L'ancien dépôt UncleRus/esp-idf-lib est archivé.
 - On écrit un pilote seulement s'il n'existe nulle part (l'écran SSD1351, déjà écrit dans OpenProfalux, qui déménage ici).
 - Chaque pilote déclare ses entités **avec lui**, une seule fois ; découverte HA, écran, journal et interface en sont tirés.
 
