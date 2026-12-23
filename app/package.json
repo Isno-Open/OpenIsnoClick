@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "gen": "python3 ../tools/gen_app.py",
-    "types": "tsc --noEmit",
+    "types": "python3 test/verdicts.py && tsc --noEmit",
     "test": "python3 test/verdicts.py && vitest run"
   },
   "dependencies": {
