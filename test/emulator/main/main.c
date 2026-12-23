@@ -144,7 +144,7 @@ static void screens(void) {
     vTaskDelay(pdMS_TO_TICKS(1200));
     CHECK(lit() > 0 && lit() != open && s_spi_bits > 0 && s_spi_bits < 96 * 96 * 16, "le volet bouge : seules ses bandes repartent");
     oic_info_t info;
-    CHECK(s_told == 4 && oic_info(&info) && oic_order(info.run, 0, 0), "ses réglages sont annoncés, et se commandent");
+    CHECK(s_told == 4 && oic_info(&info) && oic_order(info.run, 0, 0.4f), "ses réglages sont annoncés, et se commandent");
     vTaskDelay(pdMS_TO_TICKS(1200));
     CHECK(!lit() && s_kept == 0, "éteinte par l'utilisateur, et retenu");
     oic_stop();

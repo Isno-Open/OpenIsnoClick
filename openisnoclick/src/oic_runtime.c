@@ -290,7 +290,7 @@ static void load(void) {
     if (!oic_store_slot(&slot) || oic_loader_open(slot, NULL, &HOST, &s.plugin, &s.click) != ESP_OK) return;
     const oic_plugin_t *p = s.plugin;
     const bool sensor = p->kind == OIC_KIND_SENSOR && (p->read || p->write) && s.click->entity_count <= VALUES_MAX;
-    const bool screen = p->kind == OIC_KIND_DISPLAY && p->show && p->copy && p->read && p->write && s.click->entity_count <= VALUES_MAX && s.click->width && s.click->height && s.calls.value;
+    const bool screen = p->kind == OIC_KIND_DISPLAY && p->show && p->copy && s.click->entity_count <= VALUES_MAX && s.click->width && s.click->height && s.calls.value;
     if (p->start && p->stop && (sensor || screen)) return;
     s.plugin = NULL;
     s.click = NULL;
@@ -334,6 +334,7 @@ static bool fetch(known_t *k) {
 static bool screen(void) { return s.plugin->show != NULL; }
 /* Les réglages d'un écran : ceux du pilote, sauf ceux que l'utilisateur a changés. Un relais, lui, repart éteint. */
 static void restore(float *set) {
+    if (!s.plugin->read || !s.plugin->write) return;   /* un pilote d'écran 1.3.0 n'en a pas */
     s.plugin->read(set);
     for (size_t i = 0; s.calls.recall && i < s.click->entity_count; i++) {
         float v;
@@ -367,10 +368,11 @@ static void run(void) {
 static void obey(void) {
     for (size_t i = 0; s.plugin->write && i < s.click->entity_count; i++) {
         portENTER_CRITICAL(&s_mux);
-        const float v = s.orders[i];
+        float v = s.orders[i];
         s.orders[i] = NAN;
         portEXIT_CRITICAL(&s_mux);
         if (isnan(v)) continue;
+        if (screen()) v = roundf(v);   /* un réglage est retenu à l'unité : ce qui s'applique est ce qui est retenu */
         const bool done = s.plugin->write((uint32_t)i, v);
         if (done && screen() && s.calls.keep && v != s.done_orders[i]) s.calls.keep(&s.click->entities[i], v);
         if (done) s.done_orders[i] = v;
