@@ -36,11 +36,13 @@ jobs:
           . "$IDF_PATH/export.sh" >/dev/null
           cd test/idf-app && idf.py set-target ${{ matrix.target }} && idf.py build
       - name: Rien ne s'exécute depuis la flash quand le cache est coupé
-        if: matrix.target == 'esp32s3'
         shell: bash
         run: |
+          set -e
           . "$IDF_PATH/export.sh" >/dev/null
-          python test/iram.py test/idf-app/build/*.elf
+          out=$(python test/iram.py test/idf-app/build); echo "$out"
+          # Un contrôle qui ne trouve plus rien à regarder ne protège plus rien : ici, le chargeur du S3 est là.
+          if grep -q "CONFIG_IDF_TARGET_ESP32S3=y" test/idf-app/sdkconfig; then grep -q ": OK" <<< "$out"; fi
   # Les pilotes tels qu'ils seront publiés, chargés dans l'émulateur de l'ESP32-S3.
   drivers:
     runs-on: ubuntu-latest
