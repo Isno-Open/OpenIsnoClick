@@ -5,5 +5,8 @@ items:
   - { type: text, text: OpenProfalux, at: [48, 0], align: center, color: grey }
   - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: orange }
   - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: cyan, when: { network.state: [connected] } }
-  - { type: entity, entity: network.state, at: [48, 60], align: center, color: grey, empty: PAS DE WI-FI, words: { setup: WI-FI A REGLER, searching: RECHERCHE..., connected: CONNECTE, fallback: WI-FI PERDU } }
+  # Au tout premier démarrage, le boîtier ouvre son propre Wi-Fi : dire quoi faire, pas seulement que rien n'est réglé.
+  - { type: text, text: REJOINDRE MON, at: [48, 54], align: center, color: grey, when: { network.state: [setup] } }
+  - { type: text, text: "WI-FI, PUIS :", at: [48, 64], align: center, color: grey, when: { network.state: [setup] } }
+  - { type: entity, entity: network.state, at: [48, 60], align: center, color: grey, when: { network.state: [searching, connected, fallback, missing] }, empty: PAS DE WI-FI, words: { searching: RECHERCHE..., connected: CONNECTE, fallback: WI-FI PERDU } }
   - { type: text, text: "{network.address}", at: [48, 76], align: center, empty: PAS D'ADRESSE }
