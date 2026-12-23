@@ -2,7 +2,7 @@
 
 **Choisir une carte Click, voir ce qu'elle donnera dans Home Assistant, et proposer son fichier sans connaître le dépôt.** Même chose pour une vue d'écran, à la souris. À l'essai, pas encore publiée.
 
-## Quatre pages, quatre composants
+## Quatre pages, quatre composants (et `ClickPhoto.astro`, l'image d'une carte)
 
 | Composant | Ce qu'on y fait | Ce qui part vers GitHub |
 |---|---|---|
@@ -10,6 +10,8 @@
 | `ClickCard.astro` | une carte : ce qu'elle donne, comment la poser, son écran à essayer | rien |
 | `ClickAdd.astro` | choisir parmi toutes les cartes de MikroE, compléter, proposer | `clicks/<id>.yaml`, ou une demande si la page ne sait pas préparer le fichier |
 | `ClickScreen.astro` | dessiner une vue de l'OLED C, à la souris ou dans le texte | `screens/<firmware>/<vue>.yaml` |
+
+Les photos des cartes ne sont pas dans ce dépôt, elles sont à MikroE : le site donne leur adresse (`src/lib/photos.ts`), et le dessin de la carte remplace celles qui manquent.
 
 Un site Astro prend ce dépôt en sous-module et pose ces composants dans ses pages : il apporte l'en-tête, le pied, les couleurs et les adresses. Rien n'est recopié. Les pages avec l'écran ont besoin de `'wasm-unsafe-eval'` dans leur `script-src`.
 
@@ -19,7 +21,7 @@ Un site Astro prend ce dépôt en sous-module et pose ces composants dans ses pa
 
 - **« Prête » veut dire acceptée.** La page applique les schémas de `schema/` et les règles de `tools/gen_screen.py`. `test/verdicts.py` abîme les vues de plus de mille façons, et la page doit rendre le même verdict que l'outil. Elle refuse en plus quelques écritures ambiguës, jamais l'inverse.
 - **L'écran est le vrai.** Le moteur du pilote (`plugin/display`) est compilé en WebAssembly ; un essai compare ses points à ceux du pilote entier.
-- **Le texte fait foi.** Un geste à la souris réécrit le champ touché et rien d'autre : les commentaires restent (`src/lib/edit.ts`).
+- **Le texte fait foi.** Un geste à la souris réécrit le champ touché et rien d'autre (`src/lib/edit.ts`). Dans quelques écritures rares (tout le fichier entre accolades, une liste `[ ]` sur plusieurs lignes qu'on allonge), la liste entière est réécrite et ses commentaires partent.
 
 ## Construire et essayer
 

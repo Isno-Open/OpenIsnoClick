@@ -1,6 +1,6 @@
 /* Lire et écrire le YAML comme le dépôt le lira. Deux lecteurs ne comprennent pas toujours la même chose (une date, « 1_000 »,
  * « 010 ») : ce qui est ambigu est refusé ici, plutôt qu'accepté par l'un et pas par l'autre. */
-import { isAlias, isMap, isScalar, isSeq, parseDocument, visit, type Document } from 'yaml';
+import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument, visit, type Document } from 'yaml';
 import { Float, isDict, type Json } from './schema.ts';
 
 const PLAIN_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
@@ -14,17 +14,23 @@ export interface Parsed { value: Json; doc: Document.Parsed }
 /** Dans une ligne à accolades ou crochets, PyYAML refuse ce que notre lecteur accepte. */
 const BAD_IN_FLOW = /\?|^:|:(?=[,[\]{}]|$)/;
 
+/** Ce que PyYAML n'accepte nulle part, même en commentaire, et les fins de ligne qu'il est seul à voir. */
+const FORBIDDEN = /[^\n\r\x20-\x7e\u00a0-\u2027\u202a-\ud7ff\ue000-\ufefe\uff00-\ufffd\u{10000}-\u{10ffff}]/u;
+
 export function parseYaml(text: string): Parsed {
   if (text.includes('\t')) throw new Error('une tabulation : remplacez-la par des espaces');
+  if (FORBIDDEN.test(text)) throw new Error('un caractère invisible : effacez-le, puis retapez la ligne');
   if (/^(---|\.\.\.|%)/m.test(text)) throw new Error('un seul document, sans « --- »');
   const doc = parseDocument(text, { version: '1.2', schema: 'core', uniqueKeys: true });
   if (doc.errors[0]) throw new Error(explain(doc.errors[0]));
   let odd = '';
+  /* À part : un visiteur « Node » ne voit pas les nœuds qu'un visiteur plus précis (« Scalar ») prend déjà. */
+  visit(doc, (_, node) => {
+    if (isAlias(node) || (isNode(node) && 'anchor' in node && node.anchor)) odd ||= 'les renvois « & » et « * » ne sont pas acceptés ici';
+    else if (isNode(node) && node.tag) odd ||= 'mettez entre guillemets ce qui commence par « ! »';
+    if (isMap(node)) for (const p of node.items) { const a = isNode(p.key) ? p.key.range?.[1] : undefined, b = isNode(p.value) ? p.value.range?.[0] : undefined; if (a !== undefined && b !== undefined && /^[^:]*\n/.test(text.slice(a, b))) odd ||= 'le « : » doit être sur la même ligne que le nom du champ'; }
+  });
   visit(doc, {
-    Node(_, node) {
-      if (isAlias(node)) odd ||= 'un renvoi « * » n\'est pas accepté ici';
-      if (node.tag && isScalar(node) && node.source !== undefined && /^!/.test(node.tag)) odd ||= `« ${node.tag} » n'est pas accepté`;
-    },
     Scalar(_, node, path) {
       if (node.type !== 'PLAIN' || node.source === undefined) return;
       const s = node.source;

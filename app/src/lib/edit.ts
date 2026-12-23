@@ -69,7 +69,7 @@ function editList(text: string, seq: YAMLSeq, have: Json[], want: Json[]): strin
     const [i1, j1] = stops[n] as [number, number], [pi, pj] = stops[n - 1] ?? [-1, -1], i0 = pi + 1, j0 = pj + 1, kept = Math.min(i1 - i0, j1 - j0);
     if (i1 - i0 !== j1 - j0) {
       if (seq.flow) return replace(text, span(text, seq), flow(want));
-      const at = i0 + kept, from = at < have.length ? blockStart(text, span(text, seq.items[at])[0]) : endOfLine(text, span(text, seq.items.at(-1))[1]), to = i1 > at ? endOfLine(text, span(text, seq.items[i1 - 1])[1]) : from;
+      const at = i0 + kept, from = at < have.length ? blockStart(text, dashOf(text, span(text, seq.items[at])[0])) : endOfLine(text, span(text, seq.items.at(-1))[1]), to = i1 > at ? endOfLine(text, span(text, seq.items[i1 - 1])[1]) : from;
       out = replace(out, [from, to], want.slice(j0 + kept, j1).map((x) => `${indent}- ${flow(x)}\n`).join(''));
     }
     for (let k = kept - 1; k >= 0; k--) out = editItem(out, text, seq.items[i0 + k], have[i0 + k] as Json, want[j0 + k] as Json);
@@ -92,6 +92,8 @@ function editItem(now: string, text: string, node: unknown, have: Json, want: Js
   }
   return first > 0 ? replace(out, [start, span(text, pairs[first]?.key)[0]], '') : out;
 }
+/** Le tiret d'un élément : il peut être seul sur la ligne d'avant. */
+function dashOf(t: string, at: number): number { const d = t.lastIndexOf('-', at - 1); return d >= 0 && /^-(\s|#.*\n)*$/.test(t.slice(d, at)) ? d : at; }
 /** Le début d'un élément, avec les commentaires écrits juste au-dessus. */
 function blockStart(t: string, at: number): number {
   let from = startOfLine(t, at);

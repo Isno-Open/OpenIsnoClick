@@ -1,6 +1,7 @@
 /* Les cartes : les trouver, voir ce qu'elles donneront, proposer leur fichier. */
 import drivers from '../../drivers.json' with { type: 'json' };
 import { allCards, BUDGET, BUS_TEXT, CLASS, clickId, clickProblems, clickText, klass, matches, measuresOf, NEW_DETAILS, retype, SORT_TEXT, type Card, type Catalog, type Details, type Measure, type Sort } from '../lib/cards.ts';
+import { photoOf, type Photos } from '../lib/photos.ts';
 import { newFile, newIssue, REPO } from '../lib/github.ts';
 import { $, chip, copy, COPY_REFUSED, el, field, fill, fold, group, link } from './dom.ts';
 import { board, mountDial } from './dial.ts';
@@ -12,8 +13,10 @@ const short = (c: Card): string => c.name.replace(/ Click$/, '');
 const number = (v: number, digits: number): string => v.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** Rend de quoi ouvrir une carte par son nom court ; faux si elle n'existe pas. */
-export function cards(done: ReadonlySet<string>, go: (slug: string) => void): (slug: string) => boolean {
-  const all = allCards(known, done);
+export interface Site { done: ReadonlySet<string>; photos: Photos; shop: Readonly<Record<string, string>> }
+export function cards({ done, photos, shop }: Site, go: (slug: string) => void): (slug: string) => boolean {
+  const all = allCards(known, done), sold = (c: Card): HTMLElement | undefined => { const href = shop[c.mpn]; return href ? el('a', { className: 'sold', href, textContent: 'Disponible dans la boutique' }) : undefined; };
+  const picture = (c: Card): HTMLElement => { const src = photoOf(photos, c.mpn), frame = el('span', { className: 'photo' }); if (src) frame.append(el('img', { src, alt: '', width: 1200, height: 900, loading: 'lazy' })); else { const d = el('span', { className: 'drawn' }); d.innerHTML = board(c.bus, '3v3', false); frame.append(d); } return frame; };
   let sort: Sort | typeof READY | '' = '', shown = PAGE;
 
   function filters(): void {
@@ -24,8 +27,8 @@ export function cards(done: ReadonlySet<string>, go: (slug: string) => void): (s
     const q = $<HTMLInputElement>('q').value.trim(), hit = all.filter((c) => (!q || matches(c, q)) && (!sort || (sort === READY ? Boolean(c.driver) : c.sort === sort)));
     $('count').textContent = hit.length ? `${number(hit.length, 0)} carte${hit.length > 1 ? 's' : ''} sur ${number(all.length, 0)}` : 'Aucune carte ne correspond. Essayez sa référence, par exemple MIKROE-3444.';
     $('more').hidden = hit.length <= shown;
-    fill($('tiles'), ...hit.slice(0, shown).map((c) => { const art = el('span'); art.innerHTML = board(c.bus, '3v3', false);
-      return el('li', {}, el('button', { type: 'button', className: 'tile', k: c.mpn + c.slug, onclick: () => go(c.slug) }, art, el('span', {}, el('b', { textContent: short(c) }), el('small', { textContent: c.mpn }), el('span', { className: 'kind', textContent: SORT_TEXT[c.sort].one }), (c.done || c.driver) && el('span', { className: 'badge', textContent: c.done ? 'intégrée' : 'prête' })))); }));
+    fill($('tiles'), ...hit.slice(0, shown).map((c) => 
+      el('li', {}, el('button', { type: 'button', className: 'tile', k: c.mpn + c.slug, onclick: () => go(c.slug) }, picture(c), el('span', {}, el('b', { textContent: short(c) }), el('small', { textContent: c.mpn }), el('span', { className: 'kind', textContent: SORT_TEXT[c.sort].one }), (c.done || c.driver) && el('span', { className: 'badge', textContent: c.done ? 'intégrée' : 'prête' }))), sold(c))));
   }
 
   /* --- Une carte --- */
@@ -33,7 +36,7 @@ export function cards(done: ReadonlySet<string>, go: (slug: string) => void): (s
   const hue = (i: number): string => COLORS[i % COLORS.length] ?? 'var(--accent)', valueOf = (m: Measure): string => `${number(m.value, m.digits)} ${klass(m.cls).unit}`.trim(), peek = (m: Measure): string => `${m.fr || 'Sans nom'} · ${valueOf(m)}`;
   function show(c: Card): void {
     card = c; measures = c.driver ? measuresOf(c.driver) : []; details = { ...NEW_DETAILS }; open = 0; look = c.driver ? 'values' : 'board';
-    const bus = BUS_TEXT[c.bus]; $('t-name').textContent = c.name; $('t-sub').textContent = [c.mpn, c.driver?.address !== undefined ? `I2C, adresse 0x${c.driver.address.toString(16).toUpperCase()}` : bus?.name ?? c.bus, 'pilote officiel de MikroE'].join(' · ');
+    $('t-shop').replaceChildren(...[sold(c)].filter((x) => x !== undefined)); const bus = BUS_TEXT[c.bus]; $('t-name').textContent = c.name; $('t-sub').textContent = [c.mpn, c.driver?.address !== undefined ? `I2C, adresse 0x${c.driver.address.toString(16).toUpperCase()}` : bus?.name ?? c.bus, 'pilote officiel de MikroE'].join(' · ');
     render();
   }
   function render(): void { left(); right(); bar(); }
@@ -42,7 +45,7 @@ export function cards(done: ReadonlySet<string>, go: (slug: string) => void): (s
     fill($('modes'), ...(card.driver ? ([['values', 'Aperçu'], ['board', 'Carte'], ...(card.done ? [] : [['file', 'Fichier']] as const)] as const) : ([['board', 'Carte']] as const)).map(([k, t]) => chip(t, look === k, () => { look = k; render(); }, k)));
     const host = $('dial'), hint = $('dial-hint'); host.onpointerdown = host.onpointermove = host.onkeydown = null; redial = () => undefined;
     if (look === 'file') { host.replaceChildren(el('pre', { tabIndex: 0, textContent: `# clicks/${clickId(card)}.yaml\n${text()}` })); hint.textContent = 'Il se remplit tout seul.'; return; }
-    if (look === 'board') { host.innerHTML = board(card.bus, details.rail, true); hint.textContent = 'En jaune, les broches que cette carte emploie.'; return; }
+    if (look === 'board') { host.innerHTML = board(card.bus, details.rail, true); if (photoOf(photos, card.mpn)) host.prepend(picture(card)); hint.textContent = 'En jaune, les broches que cette carte emploie.'; return; }
     redial = mountDial(host, () => {
       const sel = typeof open === 'number' ? Math.min(open, measures.length - 1) : 0, m = measures[sel] as Measure, k = klass(m.cls), share = (x: Measure): number => { const [lo, hi] = klass(x.cls).demo; return Math.min(1, Math.max(0, (x.value - lo) / (hi - lo))); };
       return { selected: sel, sectors: measures.map((x, i) => ({ share: share(x), color: hue(i), label: x.fr })), name: m.fr, big: number(m.value, m.digits), unit: k.unit, text: valueOf(m), icon: k.icon, note: card.done ? '' : details.period === 60 ? 'une fois par minute' : `toutes les ${details.period < 60 ? `${details.period} s` : `${details.period / 60} min`}`,

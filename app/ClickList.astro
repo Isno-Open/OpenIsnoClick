@@ -1,25 +1,29 @@
 ---
 /* Les cartes Click prises en charge : chercher, filtrer, ouvrir la page d'une carte. La forme est la même pour deux cartes ou
- * deux cents. `add`, `screen` : les deux outils ; `card` : l'adresse d'une carte, d'après son nom court. */
+ * deux cents. `add`, `screen` : les deux outils ; `card` : l'adresse d'une carte, d'après son nom court ; `photos` et `shop` :
+ * les photos (lib/photos.ts) et, par référence, les fiches de la boutique ; `scene` : la photo du haut. */
 import './src/style.css';
 import { integrated } from './src/integrated.ts';
+import { photoOf, type Photos } from './src/lib/photos.ts';
 import { SORT_TEXT, type Sort } from './src/lib/cards.ts';
-import { board } from './src/ui/dial.ts';
-interface Props { add: string; screen: string; card: (slug: string) => string }
-const { add, screen, card } = Astro.props;
+import ClickPhoto from './ClickPhoto.astro';
+interface Props { add: string; screen: string; card: (slug: string) => string; photos: Photos; shop: Record<string, string>; scene: { src: string; alt: string; caption: string; width: number; height: number } }
+const { add, screen, card, photos, shop, scene } = Astro.props;
 const list = integrated(), sorts = (Object.keys(SORT_TEXT) as Sort[]).filter((s) => list.some((c) => c.sort === s));
 ---
 <main class="wrap click-app">
   <p class="beta">Page à l'essai.</p>
-  <section class="hero"><span class="eyebrow">// mikrobus · matériel ouvert</span><h1>Les <span class="hl">cartes Click</span> dans Home Assistant</h1>
-    <p class="tagline">Une carte Click de MikroE est un petit module, capteur, écran ou relais, qui s'enfiche sans soudure sur le port mikroBUS de la carte ISNO Super, un ESP32 fait pour Home Assistant.</p></section>
+  <section class="hero split"><div><span class="eyebrow">// mikrobus · matériel ouvert</span><h1>Les <span class="hl">cartes Click</span> dans Home Assistant</h1>
+    <p class="tagline">Une carte Click de MikroE est un petit module : capteur, écran, relais... Elle se monte sans soudure sur la carte ISNO Super, un ESP32 fait pour Home Assistant, avec un petit adaptateur mikroBUS.</p>
+    <a class="btn primary" href="#h-list">Voir les cartes</a></div>
+    <figure><span class="photo"><img src={scene.src} alt={scene.alt} width={scene.width} height={scene.height} fetchpriority="high" /></span><figcaption class="hint">{scene.caption}</figcaption></figure></section>
 
   <section aria-labelledby="h-list"><h2 id="h-list">Prises en charge aujourd'hui</h2>
     <div class="search"><input class="in" id="find" type="search" aria-label="Chercher une carte prise en charge" placeholder="Luminosité, écran, MIKROE-3444..." autocomplete="off" />
       <div class="chips" id="sorts" role="group" aria-label="Sorte de carte">{sorts.map((s) => <button type="button" class="chip" data-sort={s} aria-pressed="false">{SORT_TEXT[s].many}</button>)}<button type="button" class="chip" data-tested aria-pressed="false">Essayées en vrai</button></div>
       <p class="hint" id="found" aria-live="polite">{list.length} cartes</p></div>
-    <ul class="tiles" id="supported">{list.map((c) => (
-      <li data-search={c.search} data-sort={c.sort} data-tested={c.tested ? '' : undefined}><a class="tile" href={card(c.slug)}><span set:html={board(c.bus, c.rail, false)} /><span><b>{c.name.replace(/ Click$/, '')}</b><small>{c.mpn}</small><span class="kind">{c.gives.join(', ') || SORT_TEXT[c.sort].one}</span></span></a></li>))}</ul>
+    <ul class="gallery" id="supported">{list.map((c) => (
+      <li data-search={c.search} data-sort={c.sort} data-tested={c.tested ? '' : undefined}><a class="tile" href={card(c.slug)}><ClickPhoto photo={photoOf(photos, c.mpn)} name={c.name} bus={c.bus} rail={c.rail} /><span><b>{c.name.replace(/ Click$/, '')}</b><small>{c.mpn}</small><span class="kind">{c.gives.join(', ') || SORT_TEXT[c.sort].one}</span></span></a>{shop[c.mpn] && <a class="sold" href={shop[c.mpn]}>Disponible dans la boutique</a>}</li>))}</ul>
     <button class="btn more" id="rest" type="button" hidden>Afficher plus de cartes</button>
     <div class="panel" id="none" hidden><h3>Pas encore prise en charge</h3><p>Cette carte existe peut-être chez MikroE : cherchez-la parmi toutes les autres, et proposez-la.</p><a class="btn primary" href={add}>Chercher parmi toutes les cartes</a></div>
     <p class="hint">Le réglage arrive avec les prochaines versions stables d'OpenProfalux (volets, portails et télécommandes radio) et d'OpenXtraflame (poêles à granulés).</p></section>

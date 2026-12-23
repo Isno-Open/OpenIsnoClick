@@ -1,0 +1,7 @@
+---
+/* L'image d'une carte : sa photo si le site en a une, sinon son dessin. Même cadre dans les deux cas. */
+import { board } from './src/ui/dial.ts';
+interface Props { photo?: string | undefined; name: string; bus: string; rail: string; eager?: boolean }
+const { photo, name, bus, rail, eager = false } = Astro.props;
+---
+<span class="photo">{photo ? <img src={photo} alt={`Carte ${name} de MikroE`} width="1200" height="900" loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <span class="drawn" set:html={board(bus, rail, false)} />}</span>

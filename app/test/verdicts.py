@@ -25,7 +25,7 @@ TYPED = ["screen: a\nsize: [96, 96]\nitems: [", "items: []", "", "- a", "screen:
          "# un mot\nscreen: a\nsize: [96, 96]\nshow:\n  - { priority: 5, when: { %E: [missing] } }\nitems:\n  # un autre\n  - { type: text, text: \"on\", at: [0, 0] }\n"]
 
 
-RAW = ["OUVERT ?", "?", "? a", ":a", "a:", "a:b", "a: b", "a #b", "a# b", "%x", "@x", "`x", "!x", "&x", "*x", "a,b", "a]b", "a}b", "[a", "- a", "-a", "-", "É", "a\tb", "|x", ">x", "> 3", "'x", "x'", "'x'", "\"x", "\"x\"", "a:,b",
+RAW = ["!x A", "!!str A", "&a A", "\x07A", "\x7fA", "A # \u2028b", "A # \x85b", "\ufffeA", "OUVERT ?", "?", "? a", ":a", "a:", "a:b", "a: b", "a #b", "a# b", "%x", "@x", "`x", "!x", "&x", "*x", "a,b", "a]b", "a}b", "[a", "- a", "-a", "-", "É", "a\tb", "|x", ">x", "> 3", "'x", "x'", "'x'", "\"x", "\"x\"", "a:,b",
        "~", "=", "<<", "1e3", "1.5e3", "0x1F", "1:30", "1_0", ".5", "5.", "+1", "0o7", "08", "1.2.3", "2026-12-23", "true", "True", "yes", "null", "Null", "---", "...", "a  b", "€", "a\\nb", ".inf", "-.inf", ".nan"]
 
 
@@ -89,6 +89,9 @@ def main():
             level = next(e["name"] for e in kit["firmwares"][folder.name]["entities"] if e["kind"] == "number")
             for high in ("1" + "0" * 39, "-1" + "0" * 39, "1" + "0" * 37):   # au-delà de ce qu'un nombre du boîtier peut porter
                 texts.append(("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: bar, entity: %s, at: [0, 0], size: [9, 9], range: [%s] }]\n" % (when, level, "0, " + high if high[0] != "-" else high + ", 0")))
+            for size in ("!x [96, 96]", "!!seq [96, 96]", "&a [96, 96]", "[&a 96, &a 96]", "[96, 96] # \x07"):
+                texts.append(("a", "screen: a\nsize: %s\n%s\nitems: [{ type: text, text: A, at: [0, 0] }]\n" % (size, when)))
+            texts += [("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type\n : text, text: A, at: [0, 0] }]\n" % when), ("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type:\n text, text: A, at: [0, 0] }]\n" % when)]
             for key in ("constructor", "toString", "__proto__", "hasOwnProperty"):
                 texts += [("a", "screen: a\nsize: [96, 96]\n%s: 1\n%s\nitems: [{ type: text, text: A, at: [0, 0] }]\n" % (key, when)), ("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: text, text: A, at: [0, 0], %s: 1 }]\n" % (when, key))]
             for name, text in texts:

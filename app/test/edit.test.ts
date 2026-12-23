@@ -52,6 +52,10 @@ test('un geste ne coûte aucun commentaire', () => {
     expect(read(out)).toEqual(want); expect(out.split('#').length, out).toBe(t.split('#').length); expect(read(applyEdit(out, v))).toEqual(want);
   } }
 }, 30_000);
+test('un tiret seul sur sa ligne : retirer un élément garde les commentaires des autres', () => {
+  const t = "# début\nscreen: odd\nsize: [96, 96]\nshow:\n  - priority: 45\nitems:\n  # un\n  -\n    type: text\n    text: A\n    at: [0, 0]\n  # deux\n  -\n    type: text\n    text: B\n    at: [0, 9]\n  # trois\n  -\n    type: text\n    text: C\n    at: [0, 18]\n";
+  for (const [n, lost] of [[0, 'un'], [1, 'deux'], [2, 'trois']] as const) { const v = read(t); v.items.splice(n, 1); const out = applyEdit(t, v); expect(read(out)).toEqual(v); for (const w of ['début', 'un', 'deux', 'trois']) if (w !== lost) expect(out).toContain(`# ${w}`); }
+});
 test('retirer puis remettre un moment : les autres commentaires restent', () => {
   for (const t of [NETWORK, UNUSUAL]) { const v = read(t), show = v.show; delete v.show; const without = applyEdit(t, v), items = (x: string): number => x.slice(x.indexOf('items:')).split('#').length; expect(items(without)).toBe(items(t)); v.show = show; expect(items(applyEdit(without, v))).toBe(items(t)); expect(read(applyEdit(without, v)).show).toEqual(show); }
 });
