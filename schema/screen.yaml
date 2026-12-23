@@ -1,4 +1,4 @@
-# Ce dont un écran dispose, UNE SEULE FOIS : ses couleurs et ses icônes. Le nom s'emploie dans les écrans YAML.
+# Ce dont un écran dispose, UNE SEULE FOIS : ses couleurs, ses icônes et ses réglages. Le nom s'emploie dans les écrans YAML.
 #
 # Une icône se dessine ici : huit lignes de huit cases, « # » allumé, « . » éteint. En ajouter une ne demande pas de code.
 colors:
@@ -24,3 +24,11 @@ icons:
   sun:         ["#..##..#", ".#....#.", "..####..", "#.####.#", "#.####.#", "..####..", ".#....#.", "#..##..#"]
   wifi:        ["..####..", ".#....#.", "#..##..#", "..#..#..", "........", "...##...", "...##...", "........"]
   battery:     ["..####..", ".######.", ".#....#.", ".#....#.", ".######.", ".######.", ".######.", ".######."]
+
+# Ce que l'utilisateur règle, sur TOUT écran : dans Home Assistant et dans l'interface du boîtier, qui les retient. Même
+# ordre que OIC_SETTING_* (plugin/display/oic_show.h). Les valeurs de départ sont dans screens/<firmware>/display.yaml.
+settings:
+  - { name: screen, kind: light, label: { fr: Écran, en: Screen } }
+  - { name: dim_after, kind: level, unit: min, category: config, label: { fr: Atténuer après, en: Dim after } }
+  - { name: dim_level, kind: level, unit: "%", category: config, label: { fr: Luminosité atténuée, en: Dimmed brightness } }
+  - { name: off_after, kind: level, unit: min, category: config, label: { fr: Éteindre après, en: Turn off after } }

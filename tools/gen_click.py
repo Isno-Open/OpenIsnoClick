@@ -27,6 +27,7 @@ KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP = "number", "text
 KIND_SWITCH, KIND_LEVEL, KIND_LIGHT = "switch", "level", "light"
 # Même ordre qu'oic_kind_t (plugin/oic_types.h).
 KINDS = (KIND_NUMBER, KIND_TEXT, KIND_ENUM, KIND_BINARY, KIND_TIMESTAMP, KIND_SWITCH, KIND_LEVEL, KIND_LIGHT)
+CATEGORIES = (None, "diagnostic", "config")   # oic_category_t
 LEVELS = {KIND_LEVEL, KIND_LIGHT}            # de 0 à 100 %
 ORDERS = LEVELS | {KIND_SWITCH}              # se commandent ; les autres se lisent
 VALUE = "VALUE"                              # l'argument qui reçoit le niveau (driver.write)
@@ -307,7 +308,7 @@ def c_entity(e, voc, prefix=""):
     return "    { %s, OIC_KIND_%s, %s, %s, %s, %d, %d, %d, %s, %s, %s }," % (
         c_str(prefix + e["name"]), c_name(e["kind"]), c_str(cls),
         c_str(rule.get("unit", e.get("unit", ""))), c_str(e.get("state_class", rule.get("state_class", ""))),
-        e.get("precision", 0), "category" in e, len(values), table, c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
+        e.get("precision", 0), CATEGORIES.index(e.get("category")), len(values), table, c_str(e["label"]["fr"]), c_str(e["label"]["en"]))
 
 
 def needed_pins(click):
@@ -355,7 +356,7 @@ def generate_c(doc, board, voc):
 
 def generate_click_c(click, voc):
     """La déclaration d'une Click, en C : compilée dans son pilote."""
-    chip, provides = click["chips"][0], click.get("provides", [])
+    chip, provides = click["chips"][0], click.get("provides") or read_yaml(SCHEMA / "screen.yaml")["settings"]   # un écran : ses réglages
     sign, screen = chip.get("signature", {"register": 0, "mask": 0, "value": 0}), click.get("display", {"width": 0, "height": 0})
     out = ["/* ENGENDRÉ depuis clicks/%s.yaml (tools/gen_click.py). */" % click["id"], '#include "oic_types.h"', ""]
     if provides:

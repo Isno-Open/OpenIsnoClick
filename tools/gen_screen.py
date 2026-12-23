@@ -36,6 +36,7 @@ BINARY_WORDS = ["off", "on"]           # OIC_OFF, OIC_ON
 MISSING = "missing"                    # dans « when » : l'entité n'a pas de valeur en ce moment
 SCREENS = g.ROOT / "screens"           # un dossier par firmware : display.yaml, et ses vues
 DISPLAY = "display.yaml"
+FULL = 100                             # la luminosité de départ, en %
 RAW = "https://raw.githubusercontent.com/%s/%s/%s"
 FORMAT = re.compile(r"^([^%]|%%)*%(\.([0-3]))?f([^%]|%%)*$")
 REFERENCE = re.compile(r"\{([a-z0-9_.]+)\}")
@@ -307,8 +308,8 @@ def display_errors(doc, screens, known):
     errors += ["entité inconnue « %s »" % n for n in watched if n not in known or "instances" in known[n]]
     for key in ("bright", "lit"):
         errors += ["« %s » : %s" % (key, m) for m in rule_errors(sleep.get(key, {}), known)]
-    if sleep["bright_s"] > sleep["off_s"]:
-        errors.append("« bright_s » va avant « off_s »")
+    if sleep["dim_after"] >= sleep["off_after"]:
+        errors.append("« dim_after » va avant « off_after »")
     return errors
 
 
@@ -346,7 +347,7 @@ def generate_shows(displays, voc):
         out += ["};"]
         rows += ["    { %s }," % ", ".join(
             [".firmware = %s, .screens = %s, .count = %d, .turns = %s_TURNS, .turns_count = %d" % (g.c_str(doc["firmware"]), table_name, len(screens), table_name, len(doc["turns"])),
-             ".bright_ms = %du, .off_ms = %du, .dim = %d" % (sleep["bright_s"] * 1000, sleep["off_s"] * 1000, sleep["dim"])]
+             ".defaults = { %d, %d, %d, %d }" % (FULL, sleep["dim_after"], sleep["dim"], sleep["off_after"])]   # ordre d'oic_setting_t
             + names("wake", sleep["wake"]) + c_rules("bright", sleep.get("bright")) + c_rules("lit", sleep.get("lit")))]
     out += ["const oic_show_t OIC_SHOWS[] = {"] + rows + ["};", "const size_t OIC_SHOW_COUNT = %d;" % len(rows)]
     return "\n".join(out) + "\n"

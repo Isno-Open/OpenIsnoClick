@@ -99,7 +99,7 @@ bool oic_ha_config(const oic_box_t *box, const char *click_name, const char *cli
     if (m->device_class[0]) oic_json_field(&j, "device_class", m->device_class);
     if (m->state_class[0]) oic_json_field(&j, "state_class", m->state_class);
     if (m->unit[0]) oic_json_field(&j, "unit_of_measurement", m->unit);
-    if (m->diagnostic) oic_json_field(&j, "entity_category", "diagnostic");
+    if (m->category) oic_json_field(&j, "entity_category", m->category == OIC_CATEGORY_CONFIG ? "config" : "diagnostic");
     if (oic_takes_orders(m->kind)) {
         char order[OIC_TOPIC_MAX];
         if (!oic_ha_order_topic(box, m->slug, order, sizeof order)) return false;
@@ -168,4 +168,22 @@ void oic_list_upgrade(const char *stored, char *list, size_t cap) {
         if (strchr(one, '/')) oic_list_add(list, cap, one);
         else if (oic_item(OIC_KIND_NUMBER, one, item, sizeof item)) oic_list_add(list, cap, item);
     }
+}
+
+bool oic_setting_get(const char *list, const char *slug, float *value) {
+    char one[OIC_SLUG_MAX + 4];
+    const size_t n = strlen(slug);
+    while (oic_list_next(&list, one, sizeof one)) {
+        if (strncmp(one, slug, n) != 0 || one[n] != '=') continue;
+        return oic_ha_order_value(OIC_KIND_LEVEL, one + n + 1, strlen(one + n + 1), value);
+    }
+    return false;
+}
+bool oic_setting_put(const char *list, const char *slug, float value, char *out, size_t cap) {
+    char one[OIC_SLUG_MAX + 4];
+    const size_t n = strlen(slug);
+    out[0] = 0;
+    while (oic_list_next(&list, one, sizeof one))
+        if ((strncmp(one, slug, n) != 0 || one[n] != '=') && !oic_list_add(out, cap, one)) return false;
+    return fits(snprintf(one, sizeof one, "%s=%.0f", slug, (double)value), sizeof one) && oic_list_add(out, cap, one);
 }

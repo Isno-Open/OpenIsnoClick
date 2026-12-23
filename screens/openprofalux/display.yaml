@@ -14,7 +14,7 @@ turns:   # le premier dont la condition est vraie
   - { screen: radio-live }
 sleep:
   wake: [order.time, rx.last.time, network.state, network.address]
-  bright_s: 60
-  dim: 20
-  off_s: 600
+  dim_after: 1    # minute ; valeurs de départ, l'utilisateur les règle
+  dim: 20         # %
+  off_after: 10   # minutes
   bright: { order.move: [opening, closing] }

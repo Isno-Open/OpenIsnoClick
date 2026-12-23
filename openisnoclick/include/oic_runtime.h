@@ -44,6 +44,10 @@ typedef struct {
     /* La valeur d'une de nos entités (entities.yaml), pour une Click à écran : enum, son rang dans `values` ; binaire, 0 ou
      * 1. Appelée par la tâche de lecture. NULL : une Click à écran n'est ni proposée ni prise. */
     oic_source_t value;
+    /* Un réglage de l'écran : le retenir, et le redonner au démarrage suivant (faux : jamais changé). Appelées par la tâche
+     * de lecture. NULL : les réglages repartent de ceux du pilote. Jamais pour un relais ou une lumière. */
+    void (*keep)(const oic_entity_t *entity, float value);
+    bool (*recall)(const oic_entity_t *entity, float *value);
 } oic_host_calls_t;
 
 /* Cherche et lit la Click `id` (ou OIC_AUTO), en arrêtant la précédente. Rend tout de suite : la suite se lit dans
@@ -63,7 +67,6 @@ oic_state_t oic_state(void);
 /* Une copie de la déclaration de la Click en marche, sans ses entités ; faux s'il n'y en a pas. */
 typedef struct {
     char id[OIC_ID_MAX], name[OIC_NAME_MAX], mpn[24];
-    bool display;   /* un écran : aucune mesure à annoncer */
     uint32_t run;   /* change à chaque mise en marche, donc avec la Click ou la version de son pilote ; jamais 0 */
 } oic_info_t;
 bool oic_info(oic_info_t *out);

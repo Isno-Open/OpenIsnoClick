@@ -153,13 +153,14 @@ turns:   # la première dont la condition est vraie
   - { screen: radio-live }
 sleep:   # vive après un changement, puis atténuée, puis éteinte : un OLED garde la trace d'une image fixe
   wake: [order.time, rx.last.time]
-  bright_s: 60
+  dim_after: 1
   dim: 20
-  off_s: 600
+  off_after: 10
 ```
 
 - **Un tour** vient tant que `when` est vrai, ou quand une donnée de `changed` change, et dure encore `for_s` secondes. Le dernier est sans condition.
 - **`bright`** garde la dalle vive tant qu'une condition est vraie (une alarme) ; **`lit`** l'empêche de s'éteindre (un poêle en marche).
+- **L'utilisateur règle** la luminosité, le délai avant l'atténuation, la luminosité atténuée et le délai avant l'extinction (0 : jamais), dans l'interface du boîtier et dans Home Assistant, où l'écran apparaît comme une lampe. Le boîtier les retient. `dim_after`, `dim` et `off_after` ne sont que les valeurs de départ, en minutes et en %.
 - **`source`** désigne les données du firmware, dans son dépôt, à un commit précis. Une vue qui demande une donnée que le firmware n'a pas est refusée. Sur un boîtier plus ancien, une donnée inconnue est simplement sans valeur.
 
 Tout est vérifié à la construction (données, place, états, couleurs), et rien n'est interprété dans le boîtier. **Voir une vue sans boîtier**, dessinée par le vrai moteur :

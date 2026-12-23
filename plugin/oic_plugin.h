@@ -47,7 +47,7 @@ typedef struct {
     void (*release)(void *memory);
 } oic_host_t;
 
-/* SENSOR : une carte à entités, qui se lisent ou se commandent. */
+/* SENSOR : une carte à entités, qui se lisent ou se commandent. DISPLAY : ses entités sont ses réglages. */
 typedef enum { OIC_KIND_SENSOR = 1, OIC_KIND_DISPLAY = 2 } oic_plugin_kind_t;
 
 /* Ce que le pilote offre. Les fonctions d'une autre nature que `kind` sont NULL. */
@@ -55,7 +55,7 @@ typedef struct {
     uint32_t kind;
     bool (*start)(void);              /* reconnaît et règle la puce, tout éteint ; faux : absente, ou une autre */
     void (*stop)(void);               /* éteint tout et la laisse au repos */
-    bool (*read)(float *values);      /* une case par entité, dans l'ordre des `provides` ; celles qui se commandent sont laissées */
+    bool (*read)(float *values);      /* une case par entité, dans l'ordre des `provides` ; celles qui se commandent sont laissées. Écran : ses réglages, juste après `start` */
     bool (*write)(uint32_t entity, float value);   /* rang dans `provides` ; 0 ou 1, ou 0 à 100. NULL : rien à commander */
     bool (*window)(uint16_t x, uint16_t y, uint16_t w, uint16_t h);   /* écran : la zone à remplir */
     bool (*pixels)(const uint8_t *rgb565_be, size_t len);             /* écran : ses points, ligne par ligne */

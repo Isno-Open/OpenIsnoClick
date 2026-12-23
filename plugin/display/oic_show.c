@@ -3,12 +3,13 @@
 
 #include <string.h>
 
-#define FULL 100
+#define MINUTE_MS 60000.0f
 
 typedef struct { uint32_t since_ms; bool on; } moment_t;   /* la dernière fois que c'était vrai ; on : au moins une */
 struct oic_choice {
     const oic_show_t *show;
     moment_t awake;
+    bool dimmed;
     moment_t *turns;
     uint32_t seen[];   /* l'empreinte de chaque entité suivie : `wake`, puis `changed` de chaque tour */
 };
@@ -51,7 +52,10 @@ static bool within(moment_t *m, bool now_true, uint32_t now, uint32_t ms) {
     return m->on;
 }
 
-const char *oic_choose(oic_choice_t *c, oic_source_t source, uint32_t now, uint8_t *brightness) {
+void oic_wake(oic_choice_t *c) { c->awake = (moment_t){ 0, false }; }   /* comme au départ */
+static bool before(uint32_t ms, float minutes) { return (float)ms < minutes * MINUTE_MS; }
+
+const char *oic_choose(oic_choice_t *c, oic_source_t source, const float settings[OIC_SETTING_COUNT], uint32_t now, uint8_t *brightness) {
     const oic_show_t *s = c->show;
     uint32_t *seen = c->seen;
     const char *screen = NULL;
@@ -66,11 +70,14 @@ const char *oic_choose(oic_choice_t *c, oic_source_t source, uint32_t now, uint8
         if (due && !screen) screen = t->screen;
     }
     const bool started = !c->awake.on && !c->awake.since_ms;
-    if (woken || started) c->awake = (moment_t){ now ? now : 1, true };
+    if (woken || started) { c->awake = (moment_t){ now ? now : 1, true }; c->dimmed = false; }
     const uint32_t still = now - c->awake.since_ms;
-    if (still >= s->off_ms) c->awake.on = false;   /* le reste, même quand l'horloge a fait le tour */
-    if (s->bright_count && oic_rules_hold(s->bright, s->bright_count, source)) *brightness = FULL;
-    else if (c->awake.on) *brightness = still < s->bright_ms ? FULL : s->dim;
-    else *brightness = s->lit_count && oic_rules_hold(s->lit, s->lit_count, source) ? s->dim : 0;
+    const float full = settings[OIC_SETTING_LIGHT], dim = settings[OIC_SETTING_DIM] < full ? settings[OIC_SETTING_DIM] : full;
+    if (settings[OIC_SETTING_OFF_AFTER] > 0 && !before(still, settings[OIC_SETTING_OFF_AFTER])) c->awake.on = false;   /* le reste, même quand l'horloge a fait le tour */
+    /* Atténuée une fois, elle le reste jusqu'au prochain changement, pour la même raison. */
+    if (!c->awake.on || (settings[OIC_SETTING_DIM_AFTER] > 0 && !before(still, settings[OIC_SETTING_DIM_AFTER]))) c->dimmed = true;
+    float light = !c->dimmed ? full : c->awake.on || (s->lit_count && oic_rules_hold(s->lit, s->lit_count, source)) ? dim : 0;
+    if (s->bright_count && oic_rules_hold(s->bright, s->bright_count, source)) light = full;
+    *brightness = (uint8_t)(light + 0.5f);
     return screen;
 }

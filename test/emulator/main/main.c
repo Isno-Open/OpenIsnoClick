@@ -1,5 +1,6 @@
 /* Dans la flash, posés par run.sh : à SLOT_BASE, un pilote par ligne de clicks.inc (engendré), puis des pilotes à
  * refuser, tirés du premier. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,7 @@ static const oic_plugin_t *load(int slot, const char *id, const oic_host_t *host
     const oic_click_t *c;
     esp_err_t e = oic_loader_open(SLOT(slot), id, host, &p, &c);
     if (e != ESP_OK) { printf("ÉCHEC %s : %s\n", id, esp_err_to_name(e)); abort(); }
-    if (strcmp(c->id, id) != 0 || !c->name[0] || (c->entity_count == 0) != (c->width != 0)) { printf("ÉCHEC %s : déclaration\n", id); abort(); }
+    if (strcmp(c->id, id) != 0 || !c->name[0] || !c->entity_count) { printf("ÉCHEC %s : déclaration\n", id); abort(); }
     return p;
 }
 
@@ -117,8 +118,13 @@ static int lit(void) {
     free(image);
     return n;
 }
+static float s_kept = NAN;   /* le premier réglage, la luminosité */
+static int s_told;
+static void keep(const oic_entity_t *e, float v) { if (strcmp(e->name, "click.screen") == 0) s_kept = v; }
+static bool recall(const oic_entity_t *e, float *v) { *v = s_kept; return strcmp(e->name, "click.screen") == 0 && !isnan(s_kept); }
+static void on_setting(const oic_click_t *c, const oic_entity_t *e, float v) { (void)c; (void)e; s_told += !isnan(v); }
 static void screens(void) {
-    static const oic_host_calls_t CALLS = { .get = fake_get, .on_value = on_value, .value = value }, BLIND = { .get = fake_get, .on_value = on_value };
+    static const oic_host_calls_t CALLS = { .get = fake_get, .on_value = on_setting, .value = value, .keep = keep, .recall = recall }, BLIND = { .get = fake_get, .on_value = on_value };
     const char *id = NULL;
     for (int i = 0; i < COUNT && !id; i++) if (s_screen[i]) id = CLICKS[i].id;
     if (!id) return;
@@ -137,8 +143,17 @@ static void screens(void) {
     s_opening = 5;
     vTaskDelay(pdMS_TO_TICKS(1200));
     CHECK(lit() > 0 && lit() != open && s_spi_bits > 0 && s_spi_bits < 96 * 96 * 16, "le volet bouge : seules ses bandes repartent");
+    oic_info_t info;
+    CHECK(s_told == 4 && oic_info(&info) && oic_order(info.run, 0, 0), "ses réglages sont annoncés, et se commandent");
+    vTaskDelay(pdMS_TO_TICKS(1200));
+    CHECK(!lit() && s_kept == 0, "éteinte par l'utilisateur, et retenu");
     oic_stop();
     CHECK(!lit(), "arrêtée, elle ne montre plus rien");
+    CHECK(oic_start(id, &CALLS) == ESP_OK, "remise en marche");
+    for (int i = 0; i < 60 && oic_state() != OIC_STATE_RUNNING; i++) vTaskDelay(pdMS_TO_TICKS(500));
+    vTaskDelay(pdMS_TO_TICKS(1500));
+    CHECK(oic_state() == OIC_STATE_RUNNING && !lit(), "le réglage retenu s'applique");
+    oic_stop();
 }
 
 static void downloads(void) {

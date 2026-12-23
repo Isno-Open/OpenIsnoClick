@@ -110,8 +110,18 @@ class Refusals(Screens):
                 (["turns", 2, "when"], {"room.alarm": ["on"]}, "la dalle reste noire"), (["turns", 1, "for_s"], None, "ne dure pas"),
                 (["turns", 1, "changed"], ["room.nothing"], "entité inconnue « room.nothing »"), (["sleep", "wake"], ["room.nothing"], "entité inconnue"),
                 (["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"), (["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"),
-                (["sleep", "bright_s"], 700, "va avant")):
+                (["sleep", "dim_after"], 10, "va avant"), (["sleep", "off_after"], 0, "hors borne")):
             self.display(path, value, (needle,))
+
+    def test_settings(self):
+        """Les réglages déclarés suivent l'ordre du pilote."""
+        import re
+        header = (ROOT / "plugin" / "display" / "oic_show.h").read_text(encoding="utf-8")
+        wanted = {"screen": "LIGHT", "dim_after": "DIM_AFTER", "dim_level": "DIM", "off_after": "OFF_AFTER"}
+        self.assertEqual([wanted[e["name"]] for e in g.read_yaml(g.SCHEMA / "screen.yaml")["settings"]] + ["COUNT"], re.findall(r"^    OIC_SETTING_(\w+)", header, re.M))
+        declared = g.generate_click_c(next(c for c in g.load_clicks(self.voc) if "display" in c), self.voc)
+        self.assertIn('"click.screen", OIC_KIND_LIGHT', declared)
+        self.assertRegex(declared, r'"click.off_after", OIC_KIND_LEVEL, "", "min", "", 0, 2,')
 
     def test_published(self):
         """Les entités viennent du dépôt du firmware, au commit déclaré ; les vues, d'une seule taille."""

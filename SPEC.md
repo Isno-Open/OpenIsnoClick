@@ -76,6 +76,7 @@ Fait le 22/12 : le format, le générateur et le moteur. Le mode d'emploi est da
 - **Validé à la construction**, puis engendré en tables C. Rien n'est interprété à l'exécution.
 - **Notre moteur, pas LVGL** : il dessine par bandes, l'image entière n'est jamais en mémoire, et la Super n'a pas de PSRAM. Il fige d'abord les valeurs, puis dessine : toutes les bandes montrent le même instant. Pur, il tourne aussi sur PC (l'aperçu) et, plus tard, dans le navigateur.
 - **Tout l'écran est dans son pilote** (décision d'Olivier, 23/12) : la puce, le moteur, les vues de chaque firmware et le choix de la vue (`screens/<firmware>/`). Un firmware n'a qu'une fonction, la valeur d'une entité. Avant, le moteur et les vues étaient dans chaque firmware, et corriger une vue demandait d'en sortir une version.
+- **Les réglages d'un écran sont des entités qui se commandent**, comme un relais : déclarés une fois pour tous les écrans (`settings` de `schema/screen.yaml`), portés par le pilote, retenus par le boîtier. Les données affichées, elles, ne partent pas vers Home Assistant par l'écran : le firmware les publie déjà lui-même.
 - **Des mots, pas des rangs** : le pilote compare « opening », jamais « 1 ». Un firmware qui ajoute un état ne décale rien.
 
 ## 6. Ce qui se passe au branchement

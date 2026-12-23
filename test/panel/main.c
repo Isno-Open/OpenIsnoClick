@@ -71,7 +71,7 @@ static void drawing(void) {
     uint8_t copy[sizeof d.ram], black[sizeof d.ram] = { 0 };
     memset(d.ram, 0xEE, sizeof d.ram);
     d.light = -1;
-    CHECK(p->start() && s_blocks == 0 && !p->copy(copy), "rien de pris ni de montré avant la première image");
+    CHECK(p->start() && d.starts == 1 && s_blocks == 0 && !p->copy(copy), "rien de pris ni de montré avant la première image");
     CHECK(show(SECOND) && d.sends == 3 && d.light == 100, "tout part la première fois");
     CHECK(d.dark_when_sent, "la dalle s'allume une fois l'image arrivée");
     same("la dalle montre ce que le moteur a dessiné");
@@ -143,6 +143,32 @@ static void sleeps(void) {
     p->stop();
 }
 
+static float kept(int which) { float v[4] = { -1, -1, -1, -1 }; CHECK(p->read(v), "réglages illisibles"); return v[which]; }
+enum { LIGHT, DIM_AFTER, DIM, OFF_AFTER };
+static void settings(void) {
+    const uint32_t t = 5 * SECOND;
+    CHECK(p->start() && kept(LIGHT) == 100 && kept(DIM_AFTER) == 1 && kept(DIM) == 20 && kept(OFF_AFTER) == 10, "ceux de display.yaml au départ");
+    CHECK(p->write(LIGHT, 60) && p->write(DIM_AFTER, 5) && p->write(DIM, 10) && p->write(OFF_AFTER, 0) && kept(LIGHT) == 60 && kept(OFF_AFTER) == 0, "changés, et relus");
+    SHOWS(t, REST, 60, "la luminosité choisie");
+    SHOWS(t + 5 * MINUTE - 1, REST, 60, "jusqu'au moment choisi");
+    SHOWS(t + 5 * MINUTE, REST, 10, "puis l'atténuée choisie");
+    SHOWS(t + 5000 * MINUTE, REST, 10, "zéro : jamais éteinte");
+    SHOWS(t + 2 * SECOND, REST, 10, "et toujours atténuée quand l'horloge a fait le tour");
+    CHECK(p->write(DIM_AFTER, 0), "jamais atténuée");
+    SHOWS(t + 6000 * MINUTE, REST, 60, "changer un réglage la rallume");
+    SHOWS(t + 9000 * MINUTE, REST, 60, "zéro : jamais atténuée");
+    CHECK(p->write(DIM_AFTER, 1) && p->write(DIM, 80), "atténuée plus vive que vive");
+    SHOWS(t + 9001 * MINUTE, REST, 60, "rallumée");
+    SHOWS(t + 9003 * MINUTE, REST, 60, "l'atténuée ne dépasse pas la vive");
+    f.alarm = OIC_ON;
+    CHECK(p->write(LIGHT, 0) && show(t + 9004 * MINUTE) && d.light == 0, "éteinte par l'utilisateur, même pendant une alarme");
+    f.alarm = OIC_OFF;
+    CHECK(!p->write(LIGHT, 101) && !p->write(LIGHT, -1) && !p->write(LIGHT, 0.0f / 0.0f) && !p->write(4, 5) && kept(LIGHT) == 0, "hors bornes : refusé");
+    p->stop();
+    CHECK(p->start() && kept(LIGHT) == 100, "une remise en marche repart de ceux du pilote");
+    p->stop();
+}
+
 static void refusals(void) {
     CHECK(p->start(), "repart");
     for (int n = 0; n < 9; n++) {   /* chaque demande de mémoire, refusée à son tour */
@@ -166,6 +192,7 @@ int main(void) {
     drawing();
     turns();
     sleeps();
+    settings();
     refusals();
     if (!s_fail) puts("Écran entier : OK");
     return s_fail;
