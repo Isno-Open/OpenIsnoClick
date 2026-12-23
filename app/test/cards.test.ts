@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import drivers from '../drivers.json' with { type: 'json' };
 import catalog from '../cards.json' with { type: 'json' };
-import { allCards, clickId, clickProblems, clickText, matches, measuresOf, NEW_DETAILS, retype, type Card, type Catalog, type Measure } from '../src/lib/cards.ts';
+import { allCards, clickId, clickProblems, clickText, detailsOf, matches, measuresOf, NEW_DETAILS, retype, type Card, type Catalog, type Measure } from '../src/lib/cards.ts';
 
 const known = drivers as Catalog, all = allCards(known, new Set(['MIKROE-3444'])), ready = all.filter((c) => c.driver), filled = { ...NEW_DETAILS, maker: 'STMicro electronics', chip: 'HTS-221' };
 /* Le vrai contrôle du dépôt, sur les fichiers que la page écrit. */
@@ -41,3 +41,17 @@ test('changer ce que mesure une valeur : son identifiant suit, sans doublon, et 
   retype(m, a, ''); expect(a.name).toBe('value');
 });
 test('le catalogue et la liste des capteurs viennent de la même version de MikroE', () => { expect(catalog.commit).toBe(drivers.commit); expect(catalog.cards.length).toBeGreaterThan(1500); });
+test('la puce proposée suffit : presque toutes les cartes prêtes sont acceptées telles quelles', () => {
+  const full = ready.filter((c) => detailsOf(c).maker);
+  expect(full.length).toBeGreaterThan(ready.length * 0.85);
+  for (const c of full) expect(clickProblems(c, known, measuresOf(c.driver!), detailsOf(c)), c.name).toEqual([]);
+  expect(refused(full.map((c) => [clickId(c), clickText(c, known, measuresOf(c.driver!), detailsOf(c))]))).toBe('');
+  const sample = full[0] as Card, text = (guessed: boolean): string => clickText(sample, known, measuresOf(sample.driver!), { ...detailsOf(sample), guessed });
+  expect(text(true)).toContain('à vérifier'); expect(text(false)).not.toContain('à vérifier');
+});
+test('aucune puce sans bus n\'est proposée avec l\'adresse d\'une autre', () => {
+  for (const n of ['Hall Current 3', 'Hall Current 4', 'Hall Current 6', 'Hall Current 16', 'Diff Press', 'UVC', 'CO 2', 'Charger 3', 'One Shot']) { const c = ready.find((x) => x.name === `${n} Click`) as Card; expect(c, n).toBeDefined(); expect(detailsOf(c).chip, n).toBe(''); }
+});
+test('les cartes dont le nom répond à la recherche passent devant leur sorte', () => {
+  const own = all.filter((c) => matches({ search: c.own }, 'relais')).map((c) => c.name); expect(own.length).toBeGreaterThan(3); expect(own.every((n) => /relay/i.test(n)), own.join()).toBe(true);
+});

@@ -2,7 +2,7 @@
 
 **Choisir une carte Click, voir ce qu'elle donnera dans Home Assistant, et proposer son fichier sans connaître le dépôt.** Même chose pour une vue d'écran, à la souris. À l'essai, pas encore publiée.
 
-## Quatre pages, quatre composants (et `ClickPhoto.astro`, l'image d'une carte)
+## Quatre pages, quatre composants (et deux petits : `ClickPhoto.astro`, l'image d'une carte, `ClickShop.astro`, le lien vers la boutique)
 
 | Composant | Ce qu'on y fait | Ce qui part vers GitHub |
 |---|---|---|
@@ -31,16 +31,17 @@ app/wasm/build.sh            # le programme de l'écran (Docker) : src/generated
 cd app && npm ci && npm run types && npm test
 ```
 
-## Les deux catalogues
+## Les catalogues
 
-Engendrés, jamais modifiés à la main, depuis la même version de MikroE :
+Engendrés, jamais modifiés à la main, les deux premiers depuis la même version de MikroE :
 
 ```bash
 python3 tools/index_drivers.py <copie de mikrosdk_click_v2>   # drivers.json : 168 capteurs dont un seul fichier suffit
 python3 tools/index_cards.py <copie de mikrosdk_click_v2>     # cards.json : les 1 887 cartes, leur liaison et leur sorte
+python3 tools/index_chips.py                                # chips.json : la puce de ces capteurs, d'après TME (jeton d'API)
 ```
 
-`index_drivers.py` essaie chaque pilote officiel comme le ferait la CI et ne garde que ceux qui passent. La sorte d'une carte est déduite de son nom : elle sert à chercher, elle peut se tromper.
+`index_drivers.py` essaie chaque pilote officiel comme le ferait la CI et ne garde que ceux qui passent. `chips.json` est une proposition : la page demande de la vérifier, et le fichier proposé le dit. La sorte d'une carte est déduite de son nom : elle sert à chercher, elle peut se tromper.
 
 ## Ce qui n'y est pas encore
 

@@ -5,6 +5,7 @@ import './src/style.css';
 import type { Integrated } from './src/integrated.ts';
 import { BUS_TEXT, SORT_TEXT } from './src/lib/cards.ts';
 import ClickPhoto from './ClickPhoto.astro';
+import ClickShop from './ClickShop.astro';
 interface Props { card: Integrated; home: string; screen: string; photo?: string | undefined; buy?: string | undefined; mount: { upright: string; flat: string; riser: string; corner: string } }
 const { card: c, home, screen, photo, buy, mount } = Astro.props;
 ---
@@ -12,12 +13,11 @@ const { card: c, home, screen, photo, buy, mount } = Astro.props;
   <p class="beta">Page à l'essai.</p>
   <a class="back" href={home}>← Les cartes prises en charge</a>
   <section class="one"><ClickPhoto photo={photo} name={c.name} bus={c.bus} rail={c.rail} eager /><div>
-    <h1><span class="hl">{c.name}</span> dans Home Assistant</h1>
+    <div class="titled"><h1><span class="hl">{c.name}</span> dans Home Assistant</h1><ClickShop href={buy} /></div>
     <p class="hint">{c.mpn} · {SORT_TEXT[c.sort].one} · {BUS_TEXT[c.bus]?.name ?? c.bus}</p>
     <p class="sub">{c.screen ? `Un écran couleur de ${c.screen} points : la température du poêle, le dernier ordre envoyé, la radio ou le Wi-Fi, en direct. Dans Home Assistant, sa luminosité et sa mise en veille se règlent.` : `Ce qu'elle donne dans Home Assistant : ${c.gives.join(', ').toLowerCase()}.`}</p>
     <p class={c.tested ? 'state good' : 'state'}>{c.tested ? `Essayée sur ${c.tested}` : c.screen ? 'Ce pilote n\'a pas encore été essayé sur une vraie carte' : 'Pas encore essayée sur une vraie carte'}</p>
     {c.screen && <a class="btn" href={screen}>Dessiner ma vue</a>}
-    {buy && <a class="sold" href={buy}>Disponible dans la boutique</a>}
   </div></section>
 
   <section aria-labelledby="h-mount"><h2 id="h-mount">La monter</h2>

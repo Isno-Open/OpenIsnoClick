@@ -5,9 +5,8 @@ import { cards } from './ui/cards.ts';
 import { $ } from './ui/dom.ts';
 
 const PREFIX = '#carte-';
-const done = new Set(($('click-app').dataset.done ?? '').split(',').filter(Boolean));
-const given = (name: 'photos' | 'shop'): unknown => JSON.parse($('click-app').dataset[name] ?? '{}');   /* écrit par ClickAdd.astro */
-const open = cards({ done, photos: given('photos') as Photos, shop: given('shop') as Record<string, string> }, (slug) => { location.hash = PREFIX + slug; });
+const given = (name: 'done' | 'photos' | 'shop'): unknown => JSON.parse($('click-app').dataset[name] ?? '{}');   /* écrit par ClickAdd.astro */
+const open = cards({ done: given('done') as Record<string, string>, photos: given('photos') as Photos, shop: given('shop') as Record<string, string> }, (slug) => { location.hash = PREFIX + slug; });
 function route(): void {
   const found = location.hash.startsWith(PREFIX) && open(location.hash.slice(PREFIX.length));   /* un nom court : lettres, chiffres, « _ », jamais encodé */
   $('v-integrer').hidden = !found; $('v-cartes').hidden = found; $('home').hidden = found;
