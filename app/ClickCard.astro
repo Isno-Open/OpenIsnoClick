@@ -17,6 +17,7 @@ const { card: c, home, screen, photo, buy, mount } = Astro.props;
     <p class="hint">{c.mpn} · {SORT_TEXT[c.sort].one} · {BUS_TEXT[c.bus]?.name ?? c.bus}</p>
     <p class="sub">{c.screen ? `Un écran couleur de ${c.screen} points : la température du poêle, le dernier ordre envoyé, la radio ou le Wi-Fi, en direct. Dans Home Assistant, sa luminosité et sa mise en veille se règlent.` : `Ce qu'elle donne dans Home Assistant : ${c.gives.join(', ').toLowerCase()}.`}</p>
     <p class={c.tested ? 'state good' : 'state'}>{c.tested ? `Essayée sur ${c.tested}` : c.screen ? 'Ce pilote n\'a pas encore été essayé sur une vraie carte' : 'Pas encore essayée sur une vraie carte'}</p>
+    <p class="hint">Pour la monter sur une ISNO Super, il faut un petit adaptateur, le riser.</p>
     <div class="chips"><a class="btn primary" href={mount}>Comment la monter</a>{c.screen && <a class="btn" href={screen}>Dessiner ma vue</a>}</div>
   </div></section>
 
