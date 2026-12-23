@@ -68,13 +68,16 @@ static bool signed_by_us(uint32_t addr, uint32_t size) {
     return ok;
 }
 
-/* Rend la page visible, en instructions et en données, aux adresses où le pilote est lié. */
-static void IRAM_ATTR map_page(uint32_t addr) {
+/* Rend la page visible, en instructions et en données, aux adresses où le pilote est lié.
+ * NOINLINE_ATTR est indispensable : fondue dans oic_loader_open, cette fonction s'exécuterait depuis la flash qu'elle
+ * vient de couper, et la carte redémarre (vu sur une vraie Super le 2026-12-23). L'émulateur ne coupe rien et ne
+ * voit pas ce défaut : c'est test/iram.py qui le refuse, sur le binaire. */
+static void IRAM_ATTR NOINLINE_ATTR map_page(uint32_t addr) {
     uint32_t done = 0;
+    const cache_bus_mask_t bus = cache_ll_l1_get_bus(0, OIC_PLUGIN_DBUS, OIC_PLUGIN_MAX_SIZE) | cache_ll_l1_get_bus(0, OIC_PLUGIN_IBUS, OIC_PLUGIN_MAX_SIZE);
     spi_flash_disable_interrupts_caches_and_other_cpu();
     mmu_hal_unmap_region(0, OIC_PLUGIN_DBUS, OIC_PLUGIN_MAX_SIZE);   /* même place, autre contenu : l'ancien ne doit pas survivre */
     mmu_hal_map_region(0, MMU_TARGET_FLASH0, OIC_PLUGIN_DBUS, addr, OIC_PLUGIN_MAX_SIZE, &done);   /* mêmes entrées pour les deux vues */
-    cache_bus_mask_t bus = cache_ll_l1_get_bus(0, OIC_PLUGIN_DBUS, OIC_PLUGIN_MAX_SIZE) | cache_ll_l1_get_bus(0, OIC_PLUGIN_IBUS, OIC_PLUGIN_MAX_SIZE);
     cache_ll_l1_enable_bus(0, bus);
 #if !CONFIG_FREERTOS_UNICORE
     cache_ll_l1_enable_bus(1, bus);
