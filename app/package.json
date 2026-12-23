@@ -1,0 +1,19 @@
+{
+  "name": "openisnoclick-app",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "gen": "python3 ../tools/gen_app.py",
+    "types": "tsc --noEmit",
+    "test": "python3 test/verdicts.py && vitest run"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "5.9.3",
+    "vitest": "4.0.16"
+  }
+}

@@ -1,0 +1,90 @@
+/* Le catalogue des cartes, et le fichier d'une carte. `drivers.json` : les capteurs dont le pilote officiel a passé nos
+ * essais, leur seul fichier suffit. `cards.json` : toutes les autres, leur nom et leur sorte. */
+import catalog from '../../cards.json' with { type: 'json' };
+import { clickErrorsOf } from './schema.ts';
+import { parseYaml, scalar } from './yaml.ts';
+
+export const SORT = { measure: 'measure', screen: 'screen', light: 'light', relay: 'relay', motor: 'motor', button: 'button', voltage: 'voltage', sound: 'sound', radio: 'radio', technical: 'technical' } as const;
+export type Sort = (typeof SORT)[keyof typeof SORT];
+/* Même ordre que le rang écrit dans cards.json. */
+const SORTS: Sort[] = [SORT.measure, SORT.screen, SORT.light, SORT.relay, SORT.motor, SORT.button, SORT.voltage, SORT.sound, SORT.radio, SORT.technical];
+export const SORT_TEXT: Record<Sort, { many: string; one: string; becomes: string; words: string }> = {
+  measure: { many: 'Capteurs', one: 'Capteur', becomes: 'un capteur, avec son historique', words: 'capteur mesure sonde' }, screen: { many: 'Écrans', one: 'Écran', becomes: 'une lampe : marche, arrêt, luminosité', words: 'ecran afficheur' },
+  light: { many: 'Lumières', one: 'Lumière', becomes: 'une lumière, avec sa luminosité', words: 'lumiere led lampe eclairage' }, relay: { many: 'Relais', one: 'Relais', becomes: 'un interrupteur', words: 'relais interrupteur commutateur' },
+  motor: { many: 'Moteurs', one: 'Moteur', becomes: 'un moteur, avec sa vitesse', words: 'moteur ventilateur vibreur pompe' }, button: { many: 'Boutons', one: 'Bouton', becomes: 'un événement, pour lancer un scénario', words: 'bouton touche clavier molette' },
+  voltage: { many: 'Tensions', one: 'Tension', becomes: 'un nombre réglable', words: 'tension alimentation' }, sound: { many: 'Son', one: 'Son', becomes: 'un volume et une lecture', words: 'son audio micro haut-parleur' },
+  radio: { many: 'Radio', one: 'Radio', becomes: 'un message reçu', words: 'radio gps bluetooth badge' }, technical: { many: 'Techniques', one: 'Technique', becomes: 'rien directement : elle sert à une autre carte', words: 'memoire horloge' } };
+export const BUS_TEXT: Record<string, { name: string; later?: string }> = { i2c: { name: 'I2C' }, spi: { name: 'SPI' }, gpio: { name: 'broches' }, uart: { name: 'série', later: 'liaison série' }, adc: { name: 'analogique', later: 'liaison analogique' }, pwm: { name: 'PWM', later: 'liaison PWM' }, '1w': { name: '1-Wire', later: 'liaison 1-Wire' } };
+
+export interface Driver { slug: string; name: string; mpn: string; path: string; bus: string; address?: number; read: { call: string; outputs: string[] }[] }
+export interface Catalog { repo: string; commit: string; drivers: Driver[] }
+export interface Card { slug: string; name: string; mpn: string; bus: string; sort: Sort; path: string; driver?: Driver; done: boolean; search: string }
+
+/* Les noms de MikroE sont en anglais ; on cherche en français. */
+const FRENCH: [RegExp, string][] = [
+  [/therm|temp/i, 'temperature thermometre chaleur'], [/hum|hygro|sht|htu|hdc/i, 'humidite hygrometrie'], [/baro|press|altitude/i, 'pression barometre'], [/ambient|light|lux/i, 'lumiere luminosite eclairement'], [/\buv/i, 'uv ultraviolet'], [/co ?2/i, 'co2 dioxyde de carbone air'],
+  [/air|gas|voc|smoke|ozone|no2|\bco\b/i, 'air gaz fumee qualite'], [/colou?r/i, 'couleur'], [/prox|distance|rang|lidar|ultrasonic/i, 'proximite distance presence'], [/current|ammeter/i, 'courant intensite amperemetre'], [/volt|adc/i, 'tension'], [/power|energy|watt/i, 'puissance energie'],
+  [/accel|gyro|imu|dof/i, 'mouvement acceleration gyroscope'], [/compass|magnet|hall/i, 'boussole aimant magnetique'], [/angle|inclino|rotary/i, 'angle inclinaison rotation'], [/weight|load ?cell|force/i, 'poids force balance'], [/water|moisture|soil|level|liquid/i, 'eau humidite sol niveau'],
+  [/heart|ecg|pulse|spo2/i, 'coeur sante pouls'], [/batt|charger/i, 'pile batterie chargeur'], [/fan/i, 'ventilateur'], [/motor|stepper|servo/i, 'moteur'], [/pir|motion|presence/i, 'mouvement presence detecteur'], [/gps|gnss/i, 'gps position'], [/clock|rtc/i, 'horloge heure'], [/key|touch/i, 'touche tactile clavier']];
+export const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const squash = (s: string): string => fold(s).replace(/[^a-z0-9]/g, '');
+const searchable = (name: string, mpn: string, sort: Sort): string => [fold(name), squash(name), fold(mpn), squash(mpn), SORT_TEXT[sort].words, ...FRENCH.filter(([re]) => re.test(name)).map(([, w]) => w)].join(' ');
+/** Chaque mot cherché doit s'y trouver, accents et espaces compris ou non. */
+export const matches = (c: Card, q: string): boolean => c.search.includes(squash(q)) || fold(q).split(/\s+/).filter(Boolean).every((w) => c.search.includes(w) || (w.length > 3 && w.endsWith('s') && c.search.includes(w.slice(0, -1))));
+
+export function allCards(known: Catalog, done: ReadonlySet<string>): Card[] {
+  const ready = new Map(known.drivers.map((d) => [d.mpn, d]));
+  const make = (slug: string, name: string, mpn: string, bus: string, sort: Sort): Card => { const driver = ready.get(mpn), s = driver ? SORT.measure : sort; return { slug, name, mpn, bus: driver?.bus ?? bus, sort: s, path: driver?.path ?? `clicks/${slug}/lib_${slug}`, ...(driver ? { driver } : {}), done: done.has(mpn), search: searchable(name, mpn, s) }; };
+  const cards = (catalog as [string, string, string, string, number][]).map(([slug, name, mpn, bus, rank]) => make(slug, name, mpn, bus, SORTS[rank] ?? SORT.technical)), seen = new Set(cards.map((c) => c.mpn));
+  return [...cards, ...known.drivers.filter((d) => !seen.has(d.mpn)).map((d) => make(d.slug, d.name, d.mpn, d.bus, SORT.measure))].sort((a, b) => Number(b.done) - Number(a.done) || a.name.localeCompare(b.name, 'fr', { numeric: true }));
+}
+
+/* --- Les mesures d'un capteur --- */
+export interface Klass { unit: string; fr: string; en: string; digits: number; demo: [number, number, number]; icon: string; match: RegExp }
+export const CLASS: Record<string, Klass> = {
+  temperature: { unit: '°C', fr: 'Température', en: 'Temperature', digits: 1, demo: [-10, 45, 21.4], icon: 'M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0', match: /temp|(^|_)t_(amb|obj)|tdie|^tj$/ },
+  humidity: { unit: '%', fr: 'Humidité', en: 'Humidity', digits: 0, demo: [0, 100, 47], icon: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11', match: /hum/ },
+  pressure: { unit: 'hPa', fr: 'Pression', en: 'Pressure', digits: 0, demo: [950, 1050, 1013], icon: 'M4 15a8 8 0 1 1 16 0M12 15l3-5', match: /press/ },
+  illuminance: { unit: 'lx', fr: 'Luminosité', en: 'Illuminance', digits: 0, demo: [0, 100_000, 412], icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', match: /lux|light|als|^get_ambient$/ },
+  carbon_dioxide: { unit: 'ppm', fr: 'CO₂', en: 'CO₂', digits: 0, demo: [400, 2500, 780], icon: 'M4 14a4 4 0 0 1 4-4 5 5 0 0 1 9.5 1A3.5 3.5 0 0 1 17 18H8a4 4 0 0 1-4-4', match: /co2/ } };
+export const PLAIN: Klass = { unit: '', fr: 'Autre', en: 'Other', digits: 2, demo: [0, 10, 3.3], icon: 'M3 12h4l3-7 4 14 3-7h4', match: /$^/ };
+export const klass = (cls: string): Klass => CLASS[cls] ?? PLAIN;
+export interface Measure { call: string; name: string; cls: string; fr: string; en: string; digits: number; value: number }
+const classOf = (output: string): string => Object.keys(CLASS).find((c) => CLASS[c]?.match.test(output)) ?? '';
+const pretty = (s: string): string => { const t = s.replace(/^(get|read|calculate|calc)_/, '').replaceAll('_', ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+export function measuresOf(d: Driver): Measure[] {
+  const seen: Record<string, number> = {};
+  return d.read.flatMap((r) => r.outputs.map((o) => {
+    const cls = classOf(o), key = cls || o, n = seen[key] = (seen[key] ?? 0) + 1, k = klass(cls), base = (cls || o.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, 'm_')).slice(0, 20);
+    return { call: r.call, name: n > 1 ? `${base}_${n}` : base, cls, fr: (cls ? k.fr : pretty(o)) + (n > 1 ? ` ${n}` : ''), en: (cls ? k.en : pretty(o)) + (n > 1 ? ` ${n}` : ''), digits: k.digits, value: k.demo[2] };
+  }));
+}
+
+/* --- Son fichier --- */
+export interface Details { maker: string; chip: string; rail: '3v3' | '5v'; ma: number; period: number; tested: string }
+export const NEW_DETAILS: Details = { maker: '', chip: '', rail: '3v3', ma: 5, period: 60, tested: '' };
+/** Ce que la Super donne au mikroBUS (boards/isno-super.json, mikrobus_link) : calculé, pas mesuré. */
+export const BUDGET = { '3v3': 250, '5v': 450 } as const;
+const LABEL_BYTES = 47;   /* LABEL_MAX de gen_click.py */
+const slugged = (s: string): string => fold(s).replace(/[^a-z0-9]/g, '');
+export const clickId = (c: Card): string => `${c.slug.replaceAll('_', '-')}-click`;
+
+export function clickText(c: Card, known: Catalog, m: Measure[], d: Details): string {
+  const calls = new Map<string, string[]>(); for (const x of m) calls.set(x.call, [...(calls.get(x.call) ?? []), x.name]);
+  const bus = c.driver?.address !== undefined ? `i2c, address: 0x${c.driver.address.toString(16).toUpperCase().padStart(2, '0')}` : c.bus;
+  return [`id: ${clickId(c)}`, `name: ${JSON.stringify(c.name)}`, `mpn: ${c.mpn}`, 'driver:', '  version: 1.0.0', `  repo: ${known.repo}`, `  path: ${c.path}`, `  commit: ${known.commit}`, '  read:', ...[...calls].map(([call, names]) => `    - { call: ${call}, gives: [${names.join(', ')}] }`),
+    'chips:', `  - { compatible: ${JSON.stringify(`${slugged(d.maker)},${slugged(d.chip)}`)}, bus: ${bus} }`, `power: { rail: ${d.rail}, max_ma: ${d.ma} }`, `period_s: ${d.period}`, ...(d.tested.trim() ? [`tested_on: ${JSON.stringify(d.tested.trim())}`] : []), 'provides:',
+    ...m.map((x) => `  - { name: ${x.name}, kind: number, ${x.cls ? `class: ${x.cls}, ` : ''}precision: ${x.digits}, label: { fr: ${scalar(x.fr.trim())}, en: ${scalar(x.en.trim())} } }`)].join('\n') + '\n';
+}
+/** Ce qui manque, dit simplement ; puis les schémas du dépôt, pour ne rien laisser passer. */
+export function clickProblems(c: Card, known: Catalog, m: Measure[], d: Details): string[] {
+  const bytes = (s: string): number => new TextEncoder().encode(s.trim()).length, out: string[] = [];
+  if (!slugged(d.maker) || !slugged(d.chip)) out.push('le fabricant et le nom de la puce');
+  if (m.some((x) => !x.fr.trim() || !x.en.trim())) out.push('le nom d\'une mesure');
+  if (m.some((x) => bytes(x.fr) > LABEL_BYTES || bytes(x.en) > LABEL_BYTES)) out.push('un nom de mesure plus court');
+  if (d.ma > BUDGET[d.rail]) out.push('un courant que la Super peut donner');
+  if (out.length) return out;
+  try { return clickErrorsOf(parseHex(clickText(c, known, m, d))); } catch (e) { return [String(e)]; }
+}
+/* « 0x10 » se lit pareil des deux côtés, mais notre lecteur refuse par prudence ce qui commence comme un nombre bizarre. */
+const parseHex = (t: string) => parseYaml(t.replace(/address: (0x[0-9A-F]+)/, (_, h: string) => `address: ${parseInt(h, 16)}`)).value;

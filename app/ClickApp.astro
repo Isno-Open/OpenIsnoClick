@@ -1,0 +1,43 @@
+---
+/* L'application OpenIsnoClick, à poser dans une page : <ClickApp />. Le site apporte son en-tête, son pied et ses couleurs
+ * (--bg, --text, --accent…) ; tout le reste est ici. Avant de construire : tools/gen_app.py et app/wasm/build.sh. */
+import './src/style.css';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+interface Props { root: string }
+const { root } = Astro.props;   /* le dépôt OpenIsnoClick, pour lire les Click déjà intégrées */
+const clicks = join(root, 'clicks');
+const done = readdirSync(clicks).filter((f) => f.endsWith('.yaml')).map((f) => /^mpn:\s*(MIKROE-\d+)/m.exec(readFileSync(join(clicks, f), 'utf8'))?.[1] ?? '').filter(Boolean);
+---
+<main class="wrap click-app" id="click-app" data-done={done.join(',')}>
+  <p class="beta">Page à l'essai. Rien ne part sans que vous le validiez sur GitHub, avec votre compte.</p>
+  <section class="hero"><span class="eyebrow">// cartes click · home assistant · matériel ouvert</span><h1>Une <span class="hl">carte Click</span>, sans écrire de code.</h1>
+    <p class="tagline">Branchez-la sur votre carte ISNO : ses mesures arrivent dans Home Assistant. Elle n'est pas encore prise en charge ? Ajoutez-la ici.</p></section>
+  <nav class="nav" aria-label="Parties de la page"><a href="#demo">Démo</a><a href="#concevoir">Concevoir</a><a href="#cartes">Les cartes</a><a href="#integrer">Intégrer</a></nav>
+
+  <section id="v-demo" aria-labelledby="h-demo"><h2 id="h-demo">Un écran sur votre carte, comme en vrai</h2><p class="sub">Appuyez, et regardez-le réagir. C'est le programme de l'écran lui-même qui tourne dans cette page : ce que vous voyez est ce que la carte affiche.</p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="demo-firmware" role="group" aria-label="Le boîtier"></div>
+      <div class="module"><i class="pins"></i><div class="glass"><canvas id="oled" width="96" height="96" role="img" aria-label="Ce que montre l'écran"></canvas></div><i class="pins"></i><small>OLED C, 96 x 96 points</small></div><p class="hint" id="oled-state">Chargement…</p></div>
+      <div class="panel"><h3>Voir la veille sans attendre</h3><div class="chips" id="demo-speed" role="group" aria-label="Vitesse"></div></div></div>
+      <div class="col"><div class="panel"><h3>Il se passe quelque chose</h3><div class="chips" id="demo-actions"></div></div>
+        <div class="panel"><h3>Ses réglages</h3><p class="hint">Les mêmes dans Home Assistant et dans l'interface du boîtier.</p><div id="demo-settings"></div></div></div></div></section>
+
+  <section id="v-concevoir" aria-labelledby="h-concevoir" hidden><h2 id="h-concevoir">Dessinez votre écran</h2><p class="sub">Partez d'une vue existante, glissez ses éléments, changez une couleur. Le fichier s'écrit tout seul, et vous pouvez aussi le modifier à la main. Une vue acceptée s'affiche chez tout le monde.</p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="pen-firmware" role="group" aria-label="Le boîtier"></div><div class="chips" id="pen-views" role="group" aria-label="Partir de"></div>
+      <div class="module"><i class="pins"></i><div class="glass"><div id="pen-area"><canvas id="pen" width="96" height="96" role="img" aria-label="La vue en cours"></canvas><i id="pen-box" hidden></i></div></div><i class="pins"></i><small>touchez un élément, glissez-le</small></div>
+      <div class="chips" id="pen-add" role="group" aria-label="Ajouter un élément"></div></div>
+      <div class="panel"><h3>Le fichier</h3><label class="f"><span>Son nom</span><input class="in" id="pen-name" spellcheck="false" autocomplete="off" maxlength="40" /></label><textarea class="in" id="pen-yaml" rows="14" spellcheck="false" aria-label="Le contenu du fichier"></textarea></div></div>
+      <div class="col"><p class="panel todo" id="pen-broken" hidden>Le fichier a une erreur. Corrigez-le à gauche pour reprendre la souris.</p>
+        <div class="col" id="pen-editor"><div class="panel"><h3>Quand la montrer</h3><div class="list" id="pen-show"></div></div><div class="list" id="pen-items"></div></div></div></div>
+    <div class="savebar"><span class="state" id="pen-state" aria-live="polite">Chargement…</span><button class="btn" id="pen-copy" type="button">Copier le fichier</button><a class="btn primary" id="pen-send" target="_blank" rel="noopener">Proposer la vue</a></div></section>
+
+  <section id="v-cartes" aria-labelledby="h-cartes" hidden><h2 id="h-cartes">Quelle carte avez-vous ?</h2><p class="sub">Capteur, écran, relais, moteur... Choisissez-la, et regardez ce qu'elle donnera.</p>
+    <div class="search"><input class="in" id="q" type="search" aria-label="Chercher une carte" placeholder="Température, relais, MIKROE-3444..." autocomplete="off" /><div class="chips" id="filters" role="group" aria-label="Sorte de carte"></div><p class="hint" id="count" aria-live="polite"></p></div>
+    <ul class="tiles" id="tiles"></ul><button class="btn more" id="more" type="button">Afficher plus de cartes</button></section>
+
+  <section id="v-integrer" aria-labelledby="t-name" hidden><h2 id="t-name"></h2><p class="sub" id="t-sub"></p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="modes" role="group" aria-label="Ce que montre le dessin"></div><div id="dial"></div><p class="hint" id="dial-hint"></p></div></div><div class="col list" id="items"></div></div>
+    <div class="savebar"><span class="state" id="state" aria-live="polite"></span><button class="btn" id="file" type="button">Voir le fichier</button><a class="btn primary" id="send" target="_blank" rel="noopener">Proposer la carte</a></div></section>
+  <noscript><p class="panel">Cette page a besoin de JavaScript : l'écran que vous y voyez est un vrai programme.</p></noscript>
+</main>
+<script>import './src/main.ts';</script>
