@@ -1,6 +1,6 @@
 ---
 /* Les cartes Click prises en charge : chercher, filtrer, ouvrir la page d'une carte. La forme est la même pour deux cartes ou
- * deux cents. `add`, `screen` : les deux outils ; `card` : l'adresse d'une carte, d'après son nom court ; `photos` et `shop` :
+ * deux cents. `add`, `screen` : les deux outils ; `mount` : la page du montage ; `card` : l'adresse d'une carte, d'après son nom court ; `photos` et `shop` :
  * les photos (lib/photos.ts) et, par référence, les fiches de la boutique ; `scene` : la photo du haut. */
 import './src/style.css';
 import { integrated } from './src/integrated.ts';
@@ -10,8 +10,8 @@ import drivers from './drivers.json' with { type: 'json' };
 import stove from './img/ecran-poele.png';
 import ClickPhoto from './ClickPhoto.astro';
 import ClickShop from './ClickShop.astro';
-interface Props { add: string; screen: string; card: (slug: string) => string; photos: Photos; shop: Record<string, string>; scene: { src: string; alt: string; caption: string; width: number; height: number } }
-const { add, screen, card, photos, shop, scene } = Astro.props;
+interface Props { add: string; screen: string; mount: string; card: (slug: string) => string; photos: Photos; shop: Record<string, string>; scene: { src: string; alt: string; caption: string; width: number; height: number } }
+const { add, screen, mount, card, photos, shop, scene } = Astro.props;
 const list = integrated(), sorts = (Object.keys(SORT_TEXT) as Sort[]).filter((s) => list.some((c) => c.sort === s));
 /* L'application : ce que la page sait préparer, compté dans les catalogues. */
 const every = allCards(drivers as Catalog, new Set()), sensors = every.filter((c) => c.driver).length, relays = every.filter((c) => c.relay).length, total = every.filter((c) => !ready(c)).length;
@@ -21,7 +21,7 @@ const SAMPLE = { mpn: 'MIKROE-3270', name: 'Temp Hum 6 Click', value: '47 %', la
 <main class="wrap click-app">
   <p class="beta">Page à l'essai.</p>
   <section class="hero split"><div><span class="eyebrow">// mikrobus · matériel ouvert</span><h1>Les <span class="hl">cartes Click</span> pour l'ISNO Super</h1>
-    <p class="tagline">Une carte Click de MikroE est un petit module : capteur, écran, relais... Elle se monte sans soudure sur votre ISNO Super, avec un petit adaptateur mikroBUS, et apparaît dans Home Assistant.</p>
+    <p class="tagline">Une carte Click de MikroE est un petit module : capteur, écran, relais... Elle se monte sans soudure sur votre ISNO Super, <a href={mount}>avec un petit adaptateur</a>, et apparaît dans Home Assistant.</p>
     <div class="chips"><a class="btn primary" href={add}>Ajouter ma carte</a><a class="btn" href="#h-list">Voir les cartes</a></div></div>
     <figure><span class="photo"><img src={scene.src} alt={scene.alt} width={scene.width} height={scene.height} fetchpriority="high" /></span><figcaption class="hint">{scene.caption}</figcaption></figure></section>
 
