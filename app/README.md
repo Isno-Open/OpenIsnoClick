@@ -11,7 +11,7 @@
 | `ClickAdd.astro` | choisir parmi toutes les cartes de MikroE, compléter, proposer | `clicks/<id>.yaml`, ou une demande si la page ne sait pas préparer le fichier |
 | `ClickScreen.astro` | dessiner une vue de l'OLED C, à la souris ou dans le texte | `screens/<firmware>/<vue>.yaml` |
 
-Les photos des cartes ne sont pas dans ce dépôt, elles sont à MikroE : le site donne leur adresse (`src/lib/photos.ts`), et le dessin de la carte remplace celles qui manquent.
+Les photos des cartes ne sont pas dans ce dépôt : c'est au site d'en avoir le droit, et de donner leur adresse (`src/lib/photos.ts`), et le dessin de la carte remplace celles qui manquent.
 
 Un site Astro prend ce dépôt en sous-module et pose ces composants dans ses pages : il apporte l'en-tête, le pied, les couleurs et les adresses. Rien n'est recopié. Les pages avec l'écran ont besoin de `'wasm-unsafe-eval'` dans leur `script-src`.
 
