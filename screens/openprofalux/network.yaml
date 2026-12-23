@@ -3,8 +3,7 @@ screen: network
 size: [96, 96]
 items:
   - { type: text, text: OpenProfalux, at: [48, 0], align: center, color: grey }
-  - { type: icon, icon: wifi, at: [32, 16], scale: 4, color: orange }
-  - { type: icon, icon: wifi, at: [32, 16], scale: 4, color: cyan, when: { network.state: [connected] } }
-  - { type: entity, entity: network.state, at: [48, 54], align: center, color: grey, empty: PAS DE WI-FI, words: { setup: WI-FI A REGLER, searching: RECHERCHE..., connected: CONNECTE, fallback: WI-FI PERDU } }
-  - { type: text, text: "{network.address}", at: [48, 68], align: center, empty: PAS D'ADRESSE }
-  - { type: text, text: "{network.host}.local", at: [48, 82], align: center, color: grey, when: { network.state: [connected] }, empty: " " }
+  - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: orange }
+  - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: cyan, when: { network.state: [connected] } }
+  - { type: entity, entity: network.state, at: [48, 60], align: center, color: grey, empty: PAS DE WI-FI, words: { setup: WI-FI A REGLER, searching: RECHERCHE..., connected: CONNECTE, fallback: WI-FI PERDU } }
+  - { type: text, text: "{network.address}", at: [48, 76], align: center, empty: PAS D'ADRESSE }
