@@ -86,6 +86,9 @@ def main():
             for raw in RAW:   # tapé sans guillemets, sur une ligne puis en bloc
                 texts += [("a", "screen: a\nsize: [96, 96]\n%s\nitems:\n  - { type: text, text: %s, at: [0, 0] }\n" % (when, raw)),
                           ("a", "screen: a\nsize: [96, 96]\n%s\nitems:\n  - type: text\n    text: %s\n    at: [0, 0]\n" % (when, raw))]
+            level = next(e["name"] for e in kit["firmwares"][folder.name]["entities"] if e["kind"] == "number")
+            for high in ("1" + "0" * 39, "-1" + "0" * 39, "1" + "0" * 37):   # au-delà de ce qu'un nombre du boîtier peut porter
+                texts.append(("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: bar, entity: %s, at: [0, 0], size: [9, 9], range: [%s] }]\n" % (when, level, "0, " + high if high[0] != "-" else high + ", 0")))
             for key in ("constructor", "toString", "__proto__", "hasOwnProperty"):
                 texts += [("a", "screen: a\nsize: [96, 96]\n%s: 1\n%s\nitems: [{ type: text, text: A, at: [0, 0] }]\n" % (key, when)), ("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: text, text: A, at: [0, 0], %s: 1 }]\n" % (when, key))]
             for name, text in texts:

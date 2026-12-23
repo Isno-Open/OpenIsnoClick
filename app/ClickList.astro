@@ -11,7 +11,7 @@ const list = integrated();
 <main class="wrap click-app">
   <p class="beta">Page à l'essai.</p>
   <section class="hero"><span class="eyebrow">// mikrobus · matériel ouvert</span><h1>Les <span class="hl">cartes Click</span> dans Home Assistant</h1>
-    <p class="tagline">Une carte Click de MikroE est un petit module, capteur, écran ou relais, qui s'enfiche sans soudure sur le port mikroBUS de la carte ISNO Super. Ce qu'elle mesure arrive dans Home Assistant.</p></section>
+    <p class="tagline">Une carte Click de MikroE est un petit module, capteur, écran ou relais, qui s'enfiche sans soudure sur le port mikroBUS de la carte ISNO Super, un ESP32 fait pour Home Assistant. Ce qu'elle mesure arrive dans Home Assistant.</p></section>
 
   <section aria-labelledby="h-list"><h2 id="h-list">Prises en charge aujourd'hui</h2>
     <ul class="supported">{list.map((c) => (
@@ -24,10 +24,10 @@ const list = integrated();
     <p class="hint">Le réglage arrive avec les prochaines versions stables d'OpenProfalux (vos volets) et d'OpenXtraflame (votre poêle), les deux firmwares de la carte ISNO Super.</p></section>
 
   <section aria-labelledby="h-doors"><h2 id="h-doors">Ajoutez ce qui manque</h2>
-    <div class="doors"><a class="panel" href={add}><h3>Ajouter une carte</h3><p>Choisissez-la parmi celles de MikroE. Pour beaucoup de capteurs, le fichier se remplit tout seul.</p><span class="btn primary">Choisir ma carte</span></a>
-      <a class="panel" href={screen}><h3>Dessiner un écran</h3><p>Partez d'une vue existante, glissez ses éléments, choisissez quand elle s'affiche.</p><span class="btn primary">Dessiner ma vue</span></a></div></section>
+    <div class="doors"><a class="panel" href={add}><h3>Ajouter un capteur ou une autre carte</h3><p>Choisissez-la parmi celles de MikroE. Pour beaucoup de capteurs, le fichier se remplit tout seul.</p><span class="btn primary">Choisir ma carte</span></a>
+      <a class="panel" href={screen}><h3>Dessiner un écran Home Assistant</h3><p>Partez d'une vue existante, glissez ses éléments, choisissez quand elle s'affiche.</p><span class="btn primary">Dessiner ma vue</span></a></div></section>
 
-  <section id="essayer" aria-labelledby="h-demo"><h2 id="h-demo">Essayez l'écran OLED C ici</h2><p class="sub">Appuyez, et regardez-le réagir. C'est le programme de l'écran lui-même qui tourne dans cette page. Il a passé nos essais sur ordinateur, pas encore sur une vraie dalle.</p>
+  <section id="essayer" aria-labelledby="h-demo"><h2 id="h-demo">Un écran pour Home Assistant, à essayer ici</h2><p class="sub">Appuyez, et regardez-le réagir. C'est l'OLED C Click, un petit écran couleur de 96 x 96 points. Le programme de l'écran lui-même tourne dans cette page. Il a passé nos essais sur ordinateur, pas encore sur une vraie dalle.</p>
     <div class="layout"><div class="col"><div class="stage"><div class="seg" id="demo-firmware" role="group" aria-label="Le boîtier"></div>
       <div class="module"><i class="pins"></i><div class="glass"><canvas id="oled" width="96" height="96" role="img" aria-label="Ce que montre l'écran"></canvas></div><i class="pins"></i><small>OLED C, 96 x 96 points</small></div><p class="hint" id="oled-state">Chargement…</p></div>
       <div class="panel"><h3>Voir la veille sans attendre</h3><div class="chips" id="demo-speed" role="group" aria-label="Vitesse"></div></div></div>
