@@ -7,7 +7,7 @@
 | Composant | Ce qu'on y fait | Ce qui part vers GitHub |
 |---|---|---|
 | `ClickList.astro` | chercher parmi les cartes prises en charge (lues dans `clicks/`) | rien |
-| `ClickCard.astro` | une carte : ce qu'elle donne, comment la poser, son écran à essayer | rien |
+| `ClickCard.astro` | une carte : ce qu'elle donne, son écran à essayer | rien |
 | `ClickAdd.astro` | choisir parmi toutes les cartes de MikroE, compléter, proposer | `clicks/<id>.yaml`, ou une demande si la page ne sait pas préparer le fichier |
 | `ClickScreen.astro` | dessiner une vue de l'OLED C, à la souris ou dans le texte | `screens/<firmware>/<vue>.yaml` |
 
