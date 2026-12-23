@@ -1,9 +1,5 @@
 firmware: demo
 source: { repo: Isno-Open/Demo, commit: "0000000000000000000000000000000000000000", entities: entities.yaml, board: boards/board.json }
-turns:
-  - { screen: alert, when: { room.alarm: [on] } }
-  - { screen: order, when: { room.state: [running] }, changed: [room.seen], for_s: 10 }
-  - { screen: rest }
 sleep:
   wake: [room.seen, room.opening]
   dim_after: 1    # minute ; valeurs de départ, l'utilisateur les règle

@@ -1,6 +1,10 @@
 # L'adresse à taper dans un navigateur, et où en est le Wi-Fi.
 screen: network
 size: [96, 96]
+show:
+  # L'adresse à taper : tant que le boîtier n'est pas sur le réseau de la maison, et un moment après.
+  - { priority: 10, when: { network.state: [setup, searching, fallback, missing] } }
+  - { priority: 30, changed: [network.address], for_s: 10 }
 items:
   - { type: text, text: OpenProfalux, at: [48, 0], align: center, color: grey }
   - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: orange }

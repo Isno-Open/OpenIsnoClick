@@ -89,12 +89,13 @@ class Refusals(Screens):
             self.file("screen.yaml", doc)
             self.refused(s.palette, needle)
 
-    def display(self, path=(), value=None, needles=()):
-        """L'exemple de fixtures/display, changé ou non : refusé, ou lu."""
+    def display(self, path=(), value=None, needles=(), name=None):
+        """L'exemple de fixtures/display, un de ses fichiers changé ou non : refusé, ou lu."""
         folder = Path(self.tmp.name) / "demo"
         shutil.copytree(FIX / "display" / "demo", folder, dirs_exist_ok=True)
         if path:
-            (folder / s.DISPLAY).write_text(json.dumps(edit(g.read_yaml(folder / s.DISPLAY), list(path), value)), encoding="utf-8")
+            f = folder / (name or s.DISPLAY)
+            f.write_text(json.dumps(edit(g.read_yaml(f), list(path), value)), encoding="utf-8")
         files = FIX / "entities.yaml", FIX / "board.json"
         if not needles:
             return s.load_display(folder, self.voc, files)
@@ -102,16 +103,18 @@ class Refusals(Screens):
 
     def test_display(self):
         doc, screens, _ = self.display()
-        self.assertEqual((doc["firmware"], len(screens)), ("demo", 3))
-        for path, value, needle in (
-                (["firmware"], "other", "nom du dossier"), (["source", "commit"], "main", "ne respecte pas"), (["typo"], 1, "champ inconnu"),
-                (["turns", 0, "screen"], "nothing", "pas de vue de ce nom"), (["turns", 0, "screen"], "rest", "jamais montrée : « alert »"),
-                (["turns", 0, "when"], {"room.alarm": ["maybe"]}, "ne vaut jamais « maybe »"), (["turns", 0, "when"], None, "ne viendraient jamais"),
-                (["turns", 2, "when"], {"room.alarm": ["on"]}, "la dalle reste noire"), (["turns", 1, "for_s"], None, "ne dure pas"),
-                (["turns", 1, "changed"], ["room.nothing"], "entité inconnue « room.nothing »"), (["sleep", "wake"], ["room.nothing"], "entité inconnue"),
-                (["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"), (["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"),
-                (["sleep", "dim_after"], 10, "va avant"), (["sleep", "off_after"], 0, "hors borne")):
-            self.display(path, value, (needle,))
+        self.assertEqual((doc["firmware"], [t["screen"] for t in s.turns_of(screens)]), ("demo", ["alert", "order", "rest"]))
+        turn = ["show", 0]
+        for name, path, value, needle in (
+                (None, ["firmware"], "other", "nom du dossier"), (None, ["source", "commit"], "main", "ne respecte pas"), (None, ["typo"], 1, "champ inconnu"),
+                (None, ["sleep", "wake"], ["room.nothing"], "entité inconnue"), (None, ["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"),
+                (None, ["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"), (None, ["sleep", "dim_after"], 10, "va avant"), (None, ["sleep", "off_after"], 0, "hors borne"),
+                ("alert.yaml", ["show"], None, "jamais montrée"), ("alert.yaml", turn + ["when"], {"room.alarm": ["maybe"]}, "ne vaut jamais « maybe »"),
+                ("alert.yaml", turn + ["when"], None, "ne viendraient jamais"), ("alert.yaml", turn + ["priority"], 20, "même priorité que alert"),
+                ("rest.yaml", turn + ["when"], {"room.alarm": ["on"]}, "la dalle reste noire"), ("order.yaml", turn + ["for_s"], None, "ne dure pas"),
+                ("order.yaml", turn + ["changed"], ["room.nothing"], "entité inconnue « room.nothing »"), ("order.yaml", turn + ["priority"], 0, "hors borne")):
+            self.display(path, value, (needle,), name)
+            shutil.rmtree(Path(self.tmp.name) / "demo")
 
     def test_settings(self):
         """Les réglages déclarés suivent l'ordre du pilote."""

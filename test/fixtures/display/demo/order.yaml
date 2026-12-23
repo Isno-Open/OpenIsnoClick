@@ -1,4 +1,6 @@
 screen: order
 size: [24, 20]
+show:
+  - { priority: 20, when: { room.state: [running] }, changed: [room.seen], for_s: 10 }
 items:
   - { type: bar, entity: room.opening, at: [0, 0], size: [24, 8], range: [0, 100] }
