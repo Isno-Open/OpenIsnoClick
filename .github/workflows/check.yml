@@ -74,11 +74,25 @@ jobs:
             /tmp/emulator/vendor/*/LICENSE*
           if-no-files-found: error
 
+  # L'application : mêmes verdicts que les outils du dépôt, et le vrai programme de l'écran, compilé pour le navigateur.
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/*, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: pip install --break-system-packages PyYAML jsonschema
+      - run: python3 tools/gen_app.py
+      - run: app/wasm/build.sh
+      - { run: npm ci, working-directory: app }
+      - { run: npm run types, working-directory: app }
+      - { run: npm test, working-directory: app }
+
   # Le verdict, en une ligne au bas de la PR : le seul contrôle à regarder, et celui qu'exige la fusion.
   verdict:
     name: Fusion OK
     if: always()
-    needs: [check, build, drivers]
+    needs: [check, build, drivers, app]
     runs-on: ubuntu-latest
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')

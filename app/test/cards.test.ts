@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import drivers from '../drivers.json' with { type: 'json' };
+import catalog from '../cards.json' with { type: 'json' };
 import { allCards, clickId, clickProblems, clickText, matches, measuresOf, NEW_DETAILS, retype, type Card, type Catalog, type Measure } from '../src/lib/cards.ts';
 
 const known = drivers as Catalog, all = allCards(known, new Set(['MIKROE-3444'])), ready = all.filter((c) => c.driver), filled = { ...NEW_DETAILS, maker: 'STMicro electronics', chip: 'HTS-221' };
@@ -39,3 +40,4 @@ test('changer ce que mesure une valeur : son identifiant suit, sans doublon, et 
   b.fr = 'Cave'; retype(m, b, 'humidity'); expect(b).toMatchObject({ name: 'humidity', fr: 'Cave', en: 'Humidity' });
   retype(m, a, ''); expect(a.name).toBe('value');
 });
+test('le catalogue et la liste des capteurs viennent de la même version de MikroE', () => { expect(catalog.commit).toBe(drivers.commit); expect(catalog.cards.length).toBeGreaterThan(1500); });

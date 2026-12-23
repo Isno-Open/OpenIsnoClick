@@ -35,7 +35,7 @@ export const matches = (c: Card, q: string): boolean => c.search.includes(squash
 export function allCards(known: Catalog, done: ReadonlySet<string>): Card[] {
   const ready = new Map(known.drivers.map((d) => [d.mpn, d]));
   const make = (slug: string, name: string, mpn: string, bus: string, sort: Sort): Card => { const driver = ready.get(mpn), s = driver ? SORT.measure : sort; return { slug, name, mpn, bus: driver?.bus ?? bus, sort: s, path: driver?.path ?? `clicks/${slug}/lib_${slug}`, ...(driver ? { driver } : {}), done: done.has(mpn), search: searchable(name, mpn, s) }; };
-  const cards = (catalog as [string, string, string, string, number][]).map(([slug, name, mpn, bus, rank]) => make(slug, name, mpn, bus, SORTS[rank] ?? SORT.technical)), seen = new Set(cards.map((c) => c.mpn));
+  const cards = (catalog.cards as [string, string, string, string, number][]).map(([slug, name, mpn, bus, rank]) => make(slug, name, mpn, bus, SORTS[rank] ?? SORT.technical)), seen = new Set(cards.map((c) => c.mpn));
   return [...cards, ...known.drivers.filter((d) => !seen.has(d.mpn)).map((d) => make(d.slug, d.name, d.mpn, d.bus, SORT.measure))].sort((a, b) => Number(b.done) - Number(a.done) || a.name.localeCompare(b.name, 'fr', { numeric: true }));
 }
 
