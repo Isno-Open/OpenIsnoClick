@@ -1,6 +1,7 @@
 /* Le catalogue des cartes, et le fichier d'une carte. `drivers.json` : les capteurs dont le pilote officiel a passé nos
  * essais, leur seul fichier suffit. `cards.json` : toutes les autres, leur nom et leur sorte. */
 import catalog from '../../cards.json' with { type: 'json' };
+import guesses from '../../chips.json' with { type: 'json' };
 import { clickErrorsOf } from './schema.ts';
 import { fold, matches, squash } from './search.ts';
 import { parseYaml, scalar } from './yaml.ts';
@@ -70,8 +71,15 @@ export function retype(all: Measure[], m: Measure, cls: string): void {
 }
 
 /* --- Son fichier --- */
-export interface Details { maker: string; chip: string; rail: '3v3' | '5v'; ma: number; period: number; tested: string }
-export const NEW_DETAILS: Details = { maker: '', chip: '', rail: '3v3', ma: 5, period: 60, tested: '' };
+export const RAIL = { low: '3v3', high: '5v' } as const;
+export type Rail = (typeof RAIL)[keyof typeof RAIL];
+/** `guessed` : la puce vient du catalogue de TME (tools/index_chips.py), personne ne l'a encore vérifiée. */
+export interface Details { maker: string; chip: string; rail: Rail; ma: number; period: number; tested: string; guessed: boolean }
+export const NEW_DETAILS: Details = { maker: '', chip: '', rail: RAIL.low, ma: 5, period: 60, tested: '', guessed: false };
+export function detailsOf(c: Card): Details {
+  const g = (guesses as Record<string, { maker: string; chip: string; rail: string } | undefined>)[c.mpn];
+  return g ? { ...NEW_DETAILS, maker: g.maker, chip: g.chip, rail: g.rail === RAIL.high ? RAIL.high : RAIL.low, guessed: true } : { ...NEW_DETAILS };
+}
 /** Ce que la Super donne au mikroBUS (boards/isno-super.json, mikrobus_link) : calculé, pas mesuré. */
 export const BUDGET = { '3v3': 250, '5v': 450 } as const;
 const LABEL_BYTES = 47;   /* LABEL_MAX de gen_click.py */
@@ -82,7 +90,7 @@ export function clickText(c: Card, known: Catalog, m: Measure[], d: Details): st
   const calls = new Map<string, string[]>(); for (const x of m) calls.set(x.call, [...(calls.get(x.call) ?? []), x.name]);
   const bus = c.driver?.address !== undefined ? `i2c, address: 0x${c.driver.address.toString(16).toUpperCase().padStart(2, '0')}` : c.bus;
   return [`id: ${clickId(c)}`, `name: ${JSON.stringify(c.name)}`, `mpn: ${c.mpn}`, 'driver:', '  version: 1.0.0', `  repo: ${known.repo}`, `  path: ${c.path}`, `  commit: ${known.commit}`, '  read:', ...[...calls].map(([call, names]) => `    - { call: ${call}, gives: [${names.join(', ')}] }`),
-    'chips:', `  - { compatible: ${JSON.stringify(`${slugged(d.maker)},${slugged(d.chip)}`)}, bus: ${bus} }`, `power: { rail: ${d.rail}, max_ma: ${d.ma} }`, `period_s: ${d.period}`, ...(d.tested.trim() ? [`tested_on: ${JSON.stringify(d.tested.trim())}`] : []), 'provides:',
+    'chips:', `  - { compatible: ${JSON.stringify(`${slugged(d.maker)},${slugged(d.chip)}`)}, bus: ${bus} }${d.guessed ? '   # d\'après le catalogue de TME, à vérifier' : ''}`, `power: { rail: ${d.rail}, max_ma: ${d.ma} }`, `period_s: ${d.period}`, ...(d.tested.trim() ? [`tested_on: ${JSON.stringify(d.tested.trim())}`] : []), 'provides:',
     ...m.map((x) => `  - { name: ${x.name}, kind: number, ${x.cls ? `class: ${x.cls}, ` : ''}precision: ${x.digits}, label: { fr: ${scalar(x.fr.trim())}, en: ${scalar(x.en.trim())} } }`)].join('\n') + '\n';
 }
 /** Ce qui manque, dit simplement ; puis les schémas du dépôt, pour ne rien laisser passer. */
