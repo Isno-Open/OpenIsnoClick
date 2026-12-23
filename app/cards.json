@@ -1428,7 +1428,7 @@
   ["pwrmeter2","PWR Meter 2 Click","MIKROE-3169","spi",0],
   ["pwrmeter3","PWR Meter 3 Click","MIKROE-6257","i2c",0],
   ["pwrmeter390a","PWR Meter 3 90A Click","MIKROE-5510","i2c",0],
-  ["qireceiver","Qi Receiver Click","MIKROE-2799","i2c",8],
+  ["qireceiver","Qi Receiver Click","MIKROE-2799","i2c",0],
   ["qirx","Qi RX Click","MIKROE-4345","i2c",8],
   ["radar","Radar Click","MIKROE-5183","uart",0],
   ["radiostation","RadioStation Click","MIKROE-2822","i2c",9],

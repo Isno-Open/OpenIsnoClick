@@ -66,9 +66,8 @@ export function cards({ done, photos, shop }: Site, go: (slug: string) => void):
   const named = (): boolean => Boolean(details.maker.trim() && details.chip.trim()), volts = (): string => details.rail === RAIL.high ? '5 V' : '3,3 V';
   const peekOf = (k: string): string => k === 'chip' ? named() ? `${details.maker} ${details.chip} · ${volts()} · ${details.ma} mA${details.guessed ? ' · à vérifier' : ''}` : 'À remplir'
     : k === 'test' ? details.tested.trim() || 'Pas encore essayée' : k.startsWith('r.') ? `${relays[Number(k.slice(2))]?.fr || 'Sans nom'} · ${relays[Number(k.slice(2))]?.on ? 'marche' : 'arrêt'}` : peek(measures[Number(k.slice(2))] as Measure);
-  const thing = (): string => card.relay ? 'du relais' : 'de la puce';
-  const advice = (): string => details.guessed ? `${card.relay ? 'Composant' : 'Puce'}${details.voltage ? ' et tension remplis' : ' rempli'}${card.relay ? '' : details.voltage ? 'es' : 'e'} d'après le catalogue de TME, à vérifier sur votre carte.${details.voltage ? '' : ` TME ne dit pas la tension : ${volts()} est notre choix par défaut.`} Le courant est dans la fiche ${thing()}.`
-    : card.relay ? 'Le relais lui-même, ou le circuit qui le commande si la carte est en I2C. Son nom est écrit dessus, ou sur la page de la carte chez MikroE. Le courant est dans sa fiche.'
+  const advice = (): string => details.guessed ? `${card.relay ? 'Composant' : 'Puce'}${details.voltage ? ' et tension remplis' : ' rempli'}${card.relay ? '' : details.voltage ? 'es' : 'e'} d'après le catalogue de TME, à vérifier sur votre carte.${details.voltage ? '' : ` TME ne dit pas la tension : ${volts()} est notre choix par défaut.`} ${card.relay ? 'Comptez le courant avec tous les relais fermés.' : 'Le courant est dans la fiche de la puce.'}`
+    : card.relay ? 'Le relais lui-même. Sa référence est écrite dessus, ou sur la page de la carte chez MikroE. Comptez le courant avec tous les relais fermés.'
     : 'La puce qui répond au boîtier : pour un capteur analogique, c\'est le convertisseur, pas le capteur. Son nom est écrit dessus, ou sur la page de la carte chez MikroE. Le courant est dans sa fiche.';
   function refresh(): void {
     const at = (k: string): HTMLElement | undefined => [...$('items').querySelectorAll<HTMLElement>('[data-k]')].find((n) => n.dataset.k === k);

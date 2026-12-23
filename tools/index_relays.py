@@ -39,6 +39,10 @@ NOTHING = r"\b(%s_NONE_PIN)\b"
 CHANNEL_NAME = r"#define\s+(%s_(?:\w*_)?(?:RELAY|REL|NUM|OUT|OUT_SEL|CH|CHANNEL|RELAY_SEL)_?([1-8])(?:_PIN)?(?:_MASK)?)\b"
 STATE_NAME = r"\b(%s_(?:\w*_)?(?:STATE_)?(?:%s))\b"
 PIN_MAP = r"cfg\.(\w+)\s*=\s*MIKROBUS\s*\(\s*\w+\s*,\s*MIKROBUS_(\w+)\s*\)"
+# Un relais derrière un circuit I2C qui garde son état (PCA9538) : ce circuit part avec ses sorties à 1, et le pilote de
+# MikroE les active avant d'écrire « ouvert ». Les relais se ferment donc un instant à chaque démarrage, et y restent si
+# un échange rate à ce moment-là. Pas proposé.
+HOLDS_ITS_STATE = re.compile(r"_REG_OUTPUT|port_expander", re.I)
 MAPPED = {"AN": "an", "RST": "rst", "CS": "cs", "PWM": "pwm", "INT": "int"}
 
 
@@ -100,6 +104,8 @@ def attempt(folder, work, bus):
     if len(prefix) != 1:
         return None
     header = "\n".join(h.read_text(encoding="utf-8", errors="replace") for h in vendor.glob("include/*.h"))
+    if HOLDS_ITS_STATE.search(header):
+        return None
     used = pins(header)
     for rank, found in enumerate(orders(known, header, prefix[0])):
         if not found:

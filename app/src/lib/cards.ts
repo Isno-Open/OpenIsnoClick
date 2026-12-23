@@ -85,8 +85,8 @@ export type Rail = (typeof RAIL)[keyof typeof RAIL];
  * vient de là aussi ; sinon, c'est notre valeur par défaut. */
 export interface Details { maker: string; chip: string; rail: Rail; ma: number; period: number; tested: string; guessed: boolean; voltage: boolean }
 export const NEW_DETAILS: Details = { maker: '', chip: '', rail: RAIL.low, ma: 5, period: 60, tested: '', guessed: false, voltage: false };
-/** Une bobine tire bien plus qu'un capteur. Un plafond de départ, à lire dans la fiche du relais. */
-const RELAY_MA = 100;
+/** Une bobine de 5 V tire autour de 75 mA, et la plupart de ces cartes en portent deux : un plafond de départ, à vérifier. */
+const RELAY_MA = 160;
 export function detailsOf(c: Card): Details {
   const base = c.relay ? { ...NEW_DETAILS, rail: RAIL.high, ma: RELAY_MA } : NEW_DETAILS;
   const g = (guesses as Record<string, { maker: string; chip: string; rail?: string } | undefined>)[c.mpn];
@@ -120,8 +120,8 @@ export function clickText(c: Card, known: Catalog, m: Measure[], d: Details, rel
 export function clickProblems(c: Card, known: Catalog, m: Measure[], d: Details, relays: Switch[] = []): string[] {
   const named = [...m, ...relays], thing = c.relay ? 'd\'un relais' : 'd\'une mesure';
   const bytes = (s: string): number => new TextEncoder().encode(s.trim()).length, out: string[] = [];
-  const lacks = [!slugged(d.maker) && 'le fabricant', !slugged(d.chip) && 'le nom'].filter(Boolean);
-  if (lacks.length) out.push(`${lacks.join(' et ')} de la puce`);
+  const lacks = [!slugged(d.maker) && 'le fabricant', !slugged(d.chip) && (c.relay ? 'la référence' : 'le nom')].filter(Boolean);
+  if (lacks.length) out.push(`${lacks.join(' et ')} ${c.relay ? 'du composant' : 'de la puce'}`);
   if (named.some((x) => !x.fr.trim() || !x.en.trim())) out.push(`le nom ${thing}`);
   if (named.some((x) => bytes(x.fr) > LABEL_BYTES || bytes(x.en) > LABEL_BYTES)) out.push(`un nom plus court ${thing}`);
   if (d.ma > BUDGET[d.rail]) out.push('un courant que la Super peut donner');

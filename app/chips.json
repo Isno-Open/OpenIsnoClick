@@ -26,6 +26,7 @@
   "MIKROE-2571": {"maker": "Microchip", "chip": "EMC1414"},
   "MIKROE-2574": {"maker": "Microchip", "chip": "MIC24045"},
   "MIKROE-2677": {"maker": "AKM", "chip": "AK9750", "rail": "3v3"},
+  "MIKROE-2799": {"maker": "Renesas", "chip": "P9025AC"},
   "MIKROE-2811": {"maker": "Microchip", "chip": "MCP9600"},
   "MIKROE-2966": {"maker": "AKM", "chip": "AK9752"},
   "MIKROE-2979": {"maker": "Microchip", "chip": "MCP9800"},

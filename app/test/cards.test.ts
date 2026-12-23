@@ -56,7 +56,9 @@ test('les cartes dont le nom répond à la recherche passent devant leur sorte',
   const own = all.filter((c) => matches({ search: c.own }, 'relais')).map((c) => c.name); expect(own.length).toBeGreaterThan(3); expect(own.every((n) => /relay/i.test(n)), own.join()).toBe(true);
 });
 test('chaque relais : son fichier est accepté par le dépôt, tout seul', () => {
-  const switches = all.filter((c) => c.relay); expect(switches.length).toBeGreaterThan(10); expect(switches.map((c) => c.name)).toContain('Relay 2 Click');
+  const switches = all.filter((c) => c.relay); expect(switches.length).toBeGreaterThan(8); const names = switches.map((c) => c.name); expect(names).toContain('Relay 2 Click');
+  /* Leur circuit I2C ferme les relais un instant au démarrage. */
+  for (const n of ['Relay 5 Click', 'Relay 6 Click', 'Relay 7 Click']) expect(names).not.toContain(n);
   for (const c of switches) { expect(c.driver).toBeUndefined(); expect(switchesOf(c).length).toBe(c.relay?.write.length); expect(clickProblems(c, known, [], { ...detailsOf(c), maker: 'a', chip: 'b' }, switchesOf(c)), c.name).toEqual([]); }
   expect(refused(switches.map((c) => [clickId(c), clickText(c, known, [], { ...detailsOf(c), maker: 'a', chip: 'b' }, switchesOf(c))]))).toBe('');
   const one = switches[0] as Card, blank = switchesOf(one); blank[0]!.fr = ' '; expect(clickProblems(one, known, [], { ...detailsOf(one), maker: 'a', chip: 'b' }, blank)[0]).toContain('relais');

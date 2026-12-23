@@ -1992,6 +1992,34 @@
    ]
   },
   {
+   "slug": "qireceiver",
+   "name": "Qi Receiver Click",
+   "mpn": "MIKROE-2799",
+   "path": "clicks/qireceiver/lib_qireceiver",
+   "bus": "i2c",
+   "address": 37,
+   "read": [
+    {
+     "call": "qireceiver_read_voltage",
+     "outputs": [
+      "read_voltage"
+     ]
+    },
+    {
+     "call": "qireceiver_read_current",
+     "outputs": [
+      "read_current"
+     ]
+    },
+    {
+     "call": "qireceiver_read_freq",
+     "outputs": [
+      "read_freq"
+     ]
+    }
+   ]
+  },
+  {
    "slug": "raq",
    "name": "RAQ Click",
    "mpn": "MIKROE-4385",

@@ -26,7 +26,7 @@ class Sort(enum.IntEnum):
 BY_NAME = [
     (Sort.BUTTON, r"opto ?encoder"),
     (Sort.TECHNICAL, r"usb-?c sink|efuse|led ?power"),
-    (Sort.MEASURE, r"vibra ?sense|ir ?reflect|presence|illuminance|thermostat"),
+    (Sort.MEASURE, r"qi ?receiver|vibra ?sense|ir ?reflect|presence|illuminance|thermostat"),
     (Sort.SCREEN, r"oled|\beink|\bdisplay|\blcd\b|\bseg\b|seg\b|matrix|bargraph|bar ?graph|alphanum|\bips\b|\btft|\bminioled|7x10|8x8|16x9|16x12|10x10|\bdot\b.*(display|matrix)|\blcd|ut-[lsm]|nixie|flicker"),
     (Sort.RADIO, r"gnss|gps|\bgsm|gsm|\blte|lte\b|\biot\b|iot\b|\b[345]g\b|nb iot|\blr\b|lr ?\d|lora|\bble\b|\bbt\b|bluetooth|wi-?fi|\brf\b|rf\b|ism\b|\bnfc|rfid|irda|xbee|enocean|thread|zigbee|z-?wave|uwb|expresslink|\brn\d|nina|anynet|neomesh|mesh|micrf|\bcc1|\bnrf|sigfox|telit|smartmesh|transceiver|tx\b.*hz|rx\b|receiver|\bdect|satellite|iridium|swarm|hz\b.*(tx|rx)|a7105|remote ?control|ir ?(transmit|remote)|m-bus rf|wireless|pulse radar iot|\bcat ?m|tag ?reader|obdii?"),
     (Sort.MOTOR, r"motor|stepper|brushless|\bservo|h-?bridge|\bfan\b|stspin|\bvibr|haptic|\bstep ?\d|multi ?stepper|piezo ?driver|\bdc ?mot|bridge driver|\bactuator|\bpump"),
