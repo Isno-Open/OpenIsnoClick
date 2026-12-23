@@ -7,6 +7,7 @@ import { integrated } from './src/integrated.ts';
 import { photoOf, type Photos } from './src/lib/photos.ts';
 import { SORT_TEXT, type Sort } from './src/lib/cards.ts';
 import ClickPhoto from './ClickPhoto.astro';
+import ClickShop from './ClickShop.astro';
 interface Props { add: string; screen: string; card: (slug: string) => string; photos: Photos; shop: Record<string, string>; scene: { src: string; alt: string; caption: string; width: number; height: number } }
 const { add, screen, card, photos, shop, scene } = Astro.props;
 const list = integrated(), sorts = (Object.keys(SORT_TEXT) as Sort[]).filter((s) => list.some((c) => c.sort === s));
@@ -23,7 +24,7 @@ const list = integrated(), sorts = (Object.keys(SORT_TEXT) as Sort[]).filter((s)
       <div class="chips" id="sorts" role="group" aria-label="Sorte de carte">{sorts.map((s) => <button type="button" class="chip" data-sort={s} aria-pressed="false">{SORT_TEXT[s].many}</button>)}<button type="button" class="chip" data-tested aria-pressed="false">Essayées en vrai</button></div>
       <p class="hint" id="found" aria-live="polite">{list.length} cartes</p></div>
     <ul class="gallery" id="supported">{list.map((c) => (
-      <li data-search={c.search} data-sort={c.sort} data-tested={c.tested ? '' : undefined}><a class="tile" href={card(c.slug)}><ClickPhoto photo={photoOf(photos, c.mpn)} name={c.name} bus={c.bus} rail={c.rail} /><span><b>{c.name.replace(/ Click$/, '')}</b><small>{c.mpn}</small><span class="kind">{c.gives.join(', ') || SORT_TEXT[c.sort].one}</span></span></a>{shop[c.mpn] && <a class="sold" href={shop[c.mpn]}>Disponible dans la boutique</a>}</li>))}</ul>
+      <li data-search={c.search} data-sort={c.sort} data-tested={c.tested ? '' : undefined}><a class="tile" href={card(c.slug)}><ClickPhoto photo={photoOf(photos, c.mpn)} name={c.name} bus={c.bus} rail={c.rail} /><span><b>{c.name.replace(/ Click$/, '')}</b><small>{c.mpn}</small><span class="kind">{c.gives.join(', ') || SORT_TEXT[c.sort].one}</span></span></a><ClickShop href={shop[c.mpn]} /></li>))}</ul>
     <button class="btn more" id="rest" type="button" hidden>Afficher plus de cartes</button>
     <div class="panel" id="none" hidden><h3>Pas encore prise en charge</h3><p>Cette carte existe peut-être chez MikroE : cherchez-la parmi toutes les autres, et proposez-la.</p><a class="btn primary" href={add}>Chercher parmi toutes les cartes</a></div>
     <p class="hint">Le réglage arrive avec les prochaines versions stables d'OpenProfalux (volets, portails et télécommandes radio) et d'OpenXtraflame (poêles à granulés).</p></section>

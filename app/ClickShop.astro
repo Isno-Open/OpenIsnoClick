@@ -1,0 +1,7 @@
+---
+/* Le lien vers la fiche de la boutique, à côté du nom de la carte. Sans fiche, rien. */
+import { SHOP } from './src/ui/shop.ts';
+interface Props { href?: string | undefined }
+const { href } = Astro.props;
+---
+{href && <a class={SHOP.className} href={href} title={SHOP.label} aria-label={SHOP.label} set:html={SHOP.icon} />}

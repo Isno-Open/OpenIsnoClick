@@ -74,12 +74,13 @@ export function retype(all: Measure[], m: Measure, cls: string): void {
 /* --- Son fichier --- */
 export const RAIL = { low: '3v3', high: '5v' } as const;
 export type Rail = (typeof RAIL)[keyof typeof RAIL];
-/** `guessed` : la puce vient du catalogue de TME (tools/index_chips.py), personne ne l'a encore vérifiée. */
-export interface Details { maker: string; chip: string; rail: Rail; ma: number; period: number; tested: string; guessed: boolean }
-export const NEW_DETAILS: Details = { maker: '', chip: '', rail: RAIL.low, ma: 5, period: 60, tested: '', guessed: false };
+/** `guessed` : la puce vient du catalogue de TME (tools/index_chips.py), personne ne l'a encore vérifiée. `voltage` : la tension
+ * vient de là aussi ; sinon, c'est notre valeur par défaut. */
+export interface Details { maker: string; chip: string; rail: Rail; ma: number; period: number; tested: string; guessed: boolean; voltage: boolean }
+export const NEW_DETAILS: Details = { maker: '', chip: '', rail: RAIL.low, ma: 5, period: 60, tested: '', guessed: false, voltage: false };
 export function detailsOf(c: Card): Details {
   const g = (guesses as Record<string, { maker: string; chip: string; rail?: string } | undefined>)[c.mpn];
-  return g ? { ...NEW_DETAILS, maker: g.maker, chip: g.chip, rail: g.rail === RAIL.high ? RAIL.high : RAIL.low, guessed: true } : { ...NEW_DETAILS };
+  return g ? { ...NEW_DETAILS, maker: g.maker, chip: g.chip, rail: g.rail === RAIL.high ? RAIL.high : RAIL.low, guessed: true, voltage: g.rail !== undefined } : { ...NEW_DETAILS };
 }
 /** Ce que la Super donne au mikroBUS (boards/isno-super.json, mikrobus_link) : calculé, pas mesuré. */
 export const BUDGET = { '3v3': 250, '5v': 450 } as const;

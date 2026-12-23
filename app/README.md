@@ -2,7 +2,7 @@
 
 **Choisir une carte Click, voir ce qu'elle donnera dans Home Assistant, et proposer son fichier sans connaître le dépôt.** Même chose pour une vue d'écran, à la souris. À l'essai, pas encore publiée.
 
-## Quatre pages, quatre composants (et `ClickPhoto.astro`, l'image d'une carte)
+## Quatre pages, quatre composants (et deux petits : `ClickPhoto.astro`, l'image d'une carte, `ClickShop.astro`, le lien vers la boutique)
 
 | Composant | Ce qu'on y fait | Ce qui part vers GitHub |
 |---|---|---|
