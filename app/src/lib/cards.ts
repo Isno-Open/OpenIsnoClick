@@ -14,7 +14,7 @@ export const SORT_TEXT: Record<Sort, { many: string; one: string; becomes: strin
   motor: { many: 'Moteurs', one: 'Moteur', becomes: 'un moteur, avec sa vitesse', words: 'moteur ventilateur vibreur pompe' }, button: { many: 'Boutons', one: 'Bouton', becomes: 'un événement, pour lancer un scénario', words: 'bouton touche clavier molette' },
   voltage: { many: 'Tensions', one: 'Tension', becomes: 'un nombre réglable', words: 'tension alimentation' }, sound: { many: 'Son', one: 'Son', becomes: 'un volume et une lecture', words: 'son audio micro haut-parleur' },
   radio: { many: 'Radio', one: 'Radio', becomes: 'un message reçu', words: 'radio gps bluetooth badge' }, technical: { many: 'Techniques', one: 'Technique', becomes: 'rien directement : elle sert à une autre carte', words: 'memoire horloge' } };
-export const BUS_TEXT: Record<string, { name: string; later?: string }> = { i2c: { name: 'I2C' }, spi: { name: 'SPI' }, gpio: { name: 'broches' }, uart: { name: 'série', later: 'liaison série' }, adc: { name: 'analogique', later: 'liaison analogique' }, pwm: { name: 'PWM', later: 'liaison PWM' }, '1w': { name: '1-Wire', later: 'liaison 1-Wire' } };
+export const BUS_TEXT: Record<string, { name: string; later?: string }> = { i2c: { name: 'I2C' }, spi: { name: 'SPI' }, gpio: { name: 'broches' }, uart: { name: 'série', later: 'liaison série' }, adc: { name: 'analogique', later: 'liaison analogique' }, pwm: { name: 'PWM' }, '1w': { name: '1-Wire', later: 'liaison 1-Wire' } };
 
 export interface Driver { slug: string; name: string; mpn: string; path: string; bus: string; address?: number; read: { call: string; outputs: string[] }[] }
 export interface Catalog { repo: string; commit: string; drivers: Driver[] }
@@ -58,6 +58,16 @@ export function measuresOf(d: Driver): Measure[] {
     const cls = classOf(o), key = cls || o, n = seen[key] = (seen[key] ?? 0) + 1, k = klass(cls), base = (cls || o.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, 'm_')).slice(0, 20);
     return { call: r.call, name: n > 1 ? `${base}_${n}` : base, cls, fr: (cls ? k.fr : pretty(o)) + (n > 1 ? ` ${n}` : ''), en: (cls ? k.en : pretty(o)) + (n > 1 ? ` ${n}` : ''), digits: k.digits, value: k.demo[2] };
   }));
+}
+
+/** Changer ce que mesure une valeur : son identifiant suit, le nom écrit par l'utilisateur reste. */
+export function retype(all: Measure[], m: Measure, cls: string): void {
+  const was = klass(m.cls), k = klass(cls), others = new Set(all.filter((x) => x !== m).map((x) => x.name)), base = cls || 'value';
+  const auto = (now: string, before: string): boolean => !now.trim() || now.replace(/ \d+$/, '') === before;
+  if (cls && (auto(m.fr, was.fr) || !m.cls)) m.fr = k.fr;
+  if (cls && (auto(m.en, was.en) || !m.cls)) m.en = k.en;
+  let name = base; for (let n = 2; others.has(name); n++) name = `${base}_${n}`;
+  Object.assign(m, { cls, name, digits: k.digits, value: k.demo[2] });
 }
 
 /* --- Son fichier --- */

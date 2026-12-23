@@ -9,10 +9,11 @@ const done = Object.values(files).map((t) => /^mpn:\s*(MIKROE-\d+)/m.exec(t)?.[1
 <main class="wrap click-app" id="click-app" data-done={done.join(',')}>
   <p class="beta">Page à l'essai. Rien ne part sans que vous le validiez sur GitHub, avec votre compte.</p>
   <section class="hero"><span class="eyebrow">// cartes click · home assistant · matériel ouvert</span><h1>Une <span class="hl">carte Click</span>, sans écrire de code.</h1>
-    <p class="tagline">Branchez-la sur votre carte ISNO : ses mesures arrivent dans Home Assistant. Elle n'est pas encore prise en charge ? Ajoutez-la ici.</p></section>
+    <p class="tagline">Branchez-la sur votre carte ISNO : ses mesures arrivent dans Home Assistant. Elle n'est pas encore prise en charge ? Ajoutez-la ici.</p>
+    <p class="hint">Ce réglage arrive avec les prochaines versions stables d'OpenProfalux (vos volets) et d'OpenXtraflame (votre poêle), les deux firmwares de la carte ISNO Super.</p></section>
   <nav class="nav" aria-label="Parties de la page"><a href="#demo">Démo</a><a href="#concevoir">Concevoir</a><a href="#cartes">Les cartes</a><a href="#integrer">Intégrer</a></nav>
 
-  <section id="v-demo" aria-labelledby="h-demo"><h2 id="h-demo">Un écran sur votre carte, comme en vrai</h2><p class="sub">Appuyez, et regardez-le réagir. C'est le programme de l'écran lui-même qui tourne dans cette page : ce que vous voyez est ce que la carte affiche.</p>
+  <section id="v-demo" aria-labelledby="h-demo"><h2 id="h-demo">Un écran sur votre carte</h2><p class="sub">Appuyez, et regardez-le réagir. C'est le programme de l'écran lui-même qui tourne dans cette page. Il a passé nos essais sur ordinateur, pas encore sur une vraie dalle.</p>
     <div class="layout"><div class="col"><div class="stage"><div class="seg" id="demo-firmware" role="group" aria-label="Le boîtier"></div>
       <div class="module"><i class="pins"></i><div class="glass"><canvas id="oled" width="96" height="96" role="img" aria-label="Ce que montre l'écran"></canvas></div><i class="pins"></i><small>OLED C, 96 x 96 points</small></div><p class="hint" id="oled-state">Chargement…</p></div>
       <div class="panel"><h3>Voir la veille sans attendre</h3><div class="chips" id="demo-speed" role="group" aria-label="Vitesse"></div></div></div>

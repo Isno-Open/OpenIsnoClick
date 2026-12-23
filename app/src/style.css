@@ -49,3 +49,5 @@
 .dial .track { fill: none; stroke: var(--accent-soft); stroke-width: 22; stroke-linecap: round; } .dial .arc { fill: none; stroke: var(--p); stroke-width: 14; stroke-linecap: round; opacity: .5; } .dial .sel .arc { opacity: 1; } .dial .hit { fill: none; stroke: transparent; stroke-width: 34; } .dial .sector { cursor: pointer; } .dial .disc { fill: var(--deep); stroke: var(--p); stroke-width: 2.5; } .dial .knob { fill: var(--p); stroke: var(--text); stroke-width: 2.5; } .dial .handle { cursor: grab; outline: none; } .dial .handle:focus-visible .knob { stroke-width: 6; } .dial .grab { fill: transparent; }
 @media (max-width: 560px) { .click-app .state { flex: 1 1 100%; } .click-app .savebar .btn { flex: 1 1 0; } .click-app .module { gap: 8px; padding-inline: 8px; } }
 @media (prefers-reduced-motion: reduce) { .click-app * { transition: none !important; } }
+/* Le thème clair du site a deux couleurs trop pâles pour de petits textes. */
+:root[data-theme="light"] .click-app .eyebrow { color: var(--c7); } :root[data-theme="light"] .click-app .badge, :root[data-theme="light"] .click-app .state.good { color: var(--c6); }

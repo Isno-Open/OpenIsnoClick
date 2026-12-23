@@ -1,8 +1,8 @@
 /* Les cartes : les trouver, voir ce qu'elles donneront, proposer leur fichier. */
 import drivers from '../../drivers.json' with { type: 'json' };
-import { allCards, BUDGET, BUS_TEXT, CLASS, clickId, clickProblems, clickText, klass, matches, measuresOf, NEW_DETAILS, SORT_TEXT, type Card, type Catalog, type Details, type Measure, type Sort } from '../lib/cards.ts';
-import { newFile, newIssue } from '../lib/github.ts';
-import { $, chip, copy, el, field, fill, fold, group, link } from './dom.ts';
+import { allCards, BUDGET, BUS_TEXT, CLASS, clickId, clickProblems, clickText, klass, matches, measuresOf, NEW_DETAILS, retype, SORT_TEXT, type Card, type Catalog, type Details, type Measure, type Sort } from '../lib/cards.ts';
+import { newFile, newIssue, REPO } from '../lib/github.ts';
+import { $, chip, copy, COPY_REFUSED, el, field, fill, fold, group, link } from './dom.ts';
 import { board, mountDial } from './dial.ts';
 
 const PAGE = 48, COLORS = ['var(--c0)', 'var(--c1)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c3)', 'var(--c2)', 'var(--c7)'];
@@ -38,13 +38,13 @@ export function cards(done: ReadonlySet<string>, go: (tab: string) => void): voi
   function render(): void { left(); right(); bar(); }
   const text = (): string => clickText(card, known, measures, details);
   function left(): void {
-    fill($('modes'), ...(card.driver ? ([['values', 'Aperçu'], ['board', 'Carte'], ['file', 'Fichier']] as const) : ([['board', 'Carte']] as const)).map(([k, t]) => chip(t, look === k, () => { look = k; render(); }, k)));
+    fill($('modes'), ...(card.driver ? ([['values', 'Aperçu'], ['board', 'Carte'], ...(card.done ? [] : [['file', 'Fichier']] as const)] as const) : ([['board', 'Carte']] as const)).map(([k, t]) => chip(t, look === k, () => { look = k; render(); }, k)));
     const host = $('dial'), hint = $('dial-hint'); host.onpointerdown = host.onpointermove = host.onkeydown = null; redial = () => undefined;
     if (look === 'file') { host.replaceChildren(el('pre', { tabIndex: 0, textContent: `# clicks/${clickId(card)}.yaml\n${text()}` })); hint.textContent = 'Il se remplit tout seul.'; return; }
     if (look === 'board') { host.innerHTML = board(card.bus, details.rail, true); hint.textContent = 'En jaune, les broches que cette carte emploie.'; return; }
     redial = mountDial(host, () => {
       const sel = typeof open === 'number' ? Math.min(open, measures.length - 1) : 0, m = measures[sel] as Measure, k = klass(m.cls), share = (x: Measure): number => { const [lo, hi] = klass(x.cls).demo; return Math.min(1, Math.max(0, (x.value - lo) / (hi - lo))); };
-      return { selected: sel, sectors: measures.map((x, i) => ({ share: share(x), color: hue(i), label: x.fr })), name: m.fr, big: number(m.value, m.digits), unit: k.unit, text: valueOf(m), icon: k.icon, note: details.period === 60 ? 'une fois par minute' : `toutes les ${details.period < 60 ? `${details.period} s` : `${details.period / 60} min`}`,
+      return { selected: sel, sectors: measures.map((x, i) => ({ share: share(x), color: hue(i), label: x.fr })), name: m.fr, big: number(m.value, m.digits), unit: k.unit, text: valueOf(m), icon: k.icon, note: card.done ? '' : details.period === 60 ? 'une fois par minute' : `toutes les ${details.period < 60 ? `${details.period} s` : `${details.period / 60} min`}`,
         move: (s) => { m.value = k.demo[0] + (k.demo[1] - k.demo[0]) * s; right(); }, select: (i) => { open = i; render(); } };
     });
     hint.textContent = measures.length > 1 ? 'Tirez la poignée, ou touchez une autre mesure.' : 'Tirez la poignée pour faire varier la mesure.';
@@ -53,14 +53,14 @@ export function cards(done: ReadonlySet<string>, go: (tab: string) => void): voi
   function right(): void {
     const toggle = (k: typeof open) => (): void => { open = open === k ? null : k; if (typeof open === 'number' && card.driver) look = 'values'; if (open === 'chip') look = 'board'; render(); };
     const input = (k: string, v: string, go: (v: string) => void, placeholder = '', max = 47): HTMLInputElement => el('input', { className: 'in', type: 'text', value: v, placeholder, maxLength: max, autocomplete: 'off', k, oninput: (e) => { go((e.target as HTMLInputElement).value); soft(); } });
-    if (!card.driver) {
+    if (!card.driver || card.done) {
       const s = SORT_TEXT[card.sort], later = BUS_TEXT[card.bus]?.later;
-      fill($('items'), el('div', { className: 'panel' }, el('h2', { textContent: 'Dans Home Assistant' }), el('p', { textContent: `Cette carte deviendrait ${s.becomes}.` })), el('div', { className: 'panel' }, el('h2', { textContent: card.done ? 'Déjà intégrée' : 'Ce qu\'il reste à faire' }), el('p', { textContent: card.done ? 'Branchez-la, puis choisissez-la dans l\'interface de votre boîtier : Système, Carte sur le mikroBUS.' : later ? `Votre boîtier ne gère pas encore la ${later}. Dites-nous ce que vous aimeriez en faire : c'est ce qui décide des suivantes.` : 'Un seul fichier ne suffit pas encore pour cette sorte de carte : il faut un peu de code. Dites-nous ce que vous aimeriez en faire, quelqu\'un pourra prendre la suite.' })));
+      fill($('items'), el('div', { className: 'panel' }, el('h2', { textContent: 'Dans Home Assistant' }), el('p', { textContent: `Cette carte ${card.done ? 'devient' : 'deviendrait'} ${s.becomes}.` })), el('div', { className: 'panel' }, el('h2', { textContent: card.done ? 'Déjà intégrée' : 'Ce qu\'il reste à faire' }), el('p', { textContent: card.done ? 'Carte éteinte, posez-la sur le mikroBUS, puis rallumez. Elle se choisit dans l\'interface de votre boîtier : Système, Carte sur le mikroBUS. Si vous ne voyez pas ce réglage, votre version ne gère pas encore les cartes Click : il arrive avec les prochaines versions stables.' : later ? `Votre boîtier ne gère pas encore la ${later}. Dites-nous ce que vous aimeriez en faire : c'est ce qui décide des suivantes.` : 'Cette page ne sait pas encore préparer son fichier. Dites-nous ce que vous aimeriez en faire, quelqu\'un pourra prendre la suite.' }), !card.done && !later && el('p', {}, 'Un relais, une lampe ou une sortie se décrit aussi à la main, sans code : ', el('a', { href: `${REPO}/blob/main/CONTRIBUTING.md`, target: '_blank', rel: 'noopener', textContent: 'voir le guide' }), '.')));
       return;
     }
     const step = details.ma >= 20 ? 10 : details.ma >= 5 ? 5 : 1, down = details.ma > 20 ? 10 : details.ma > 5 ? 5 : 1, max = BUDGET[details.rail], named = details.maker.trim() && details.chip.trim();
     fill($('items'), ...measures.map((m, i) => fold({ k: `m.${i}`, tag: `Mesure ${i + 1}`, color: hue(i), peek: peek(m), open: open === i, toggle: toggle(i), body: () => [
-      group('Ce qu\'elle mesure', el('div', { className: 'chips' }, ...Object.entries(CLASS).map(([c, k]) => chip(k.fr, m.cls === c, () => { Object.assign(m, { cls: c, digits: k.digits, value: k.demo[2], fr: k.fr, en: k.en }); render(); }, `m.${i}.${c}`)), chip('Autre', !m.cls, () => { m.cls = ''; m.value = klass('').demo[2]; render(); }, `m.${i}.other`))),
+      group('Ce qu\'elle mesure', el('div', { className: 'chips' }, ...Object.entries(CLASS).map(([c, k]) => chip(k.fr, m.cls === c, () => { retype(measures, m, c); render(); }, `m.${i}.${c}`)), chip('Autre', !m.cls, () => { retype(measures, m, ''); render(); }, `m.${i}.other`))),
       el('div', { className: 'two' }, field('Nom en français', input(`m.${i}.fr`, m.fr, (v) => { m.fr = v; })), field('Nom en anglais', input(`m.${i}.en`, m.en, (v) => { m.en = v; }))),
       group('Décimales', el('div', { className: 'chips' }, ...[0, 1, 2, 3].map((n) => chip(String(n), m.digits === n, () => { m.digits = n; render(); }, `m.${i}.d${n}`)))),
       !m.cls && el('p', { className: 'hint', textContent: 'Sans classe, Home Assistant ne connaît pas l\'unité : précisez-la dans le nom.' }), el('code', { textContent: `Lu par ${m.call}` })] })),
@@ -74,16 +74,17 @@ export function cards(done: ReadonlySet<string>, go: (tab: string) => void): voi
   }
   let paste = '';
   function bar(): void {
-    const s = $('state'), send = $<HTMLAnchorElement>('send'), fileButton = $('file'); fileButton.hidden = !card.driver; paste = '';
+    const s = $('state'), send = $<HTMLAnchorElement>('send'), fileButton = $('file'); fileButton.hidden = !card.driver || card.done; paste = '';
     if (card.done) { s.textContent = 'Déjà intégrée, rien à proposer'; s.className = 'state good'; send.textContent = 'Proposer la carte'; link(send, null); return; }
     if (!card.driver) { s.textContent = 'La demande s\'ouvre déjà rédigée, à vous de la compléter'; s.className = 'state'; send.textContent = 'Préparer la demande'; link(send, newIssue(short(card), `Carte : ${card.name} (${card.mpn})\nPilote officiel de MikroE : ${card.path}\nLiaison : ${BUS_TEXT[card.bus]?.name ?? card.bus}\n\nCe que j'aimerais en faire :\n`).url); return; }
     const l = clickProblems(card, known, measures, details), p = l.length ? null : newFile('clicks', `${clickId(card)}.yaml`, text()); if (p?.paste) paste = text();
     s.textContent = l.length ? `Il manque ${l.slice(0, 3).join(' et ')}` : p?.paste ? 'Prête. Le bouton copie le fichier, collez-le sur GitHub' : 'Prête : GitHub s\'ouvre avec le fichier déjà rempli'; s.className = l.length ? 'state todo' : 'state good'; send.textContent = 'Proposer la carte'; link(send, p?.url ?? null);
   }
   $('file').addEventListener('click', () => { look = look === 'file' ? 'values' : 'file'; render(); });
-  $('send').addEventListener('click', () => { if (paste) void copy(paste, null); });
+  $('send').addEventListener('click', () => { if (paste) void copy(paste, null).then((ok) => { if (!ok) { look = 'file'; render(); $('state').textContent = COPY_REFUSED; $('state').className = 'state todo'; } }); });
   $('q').addEventListener('input', () => { shown = PAGE; list(); });
   $('more').addEventListener('click', () => { const next = shown; shown += PAGE; list(); $('tiles').querySelectorAll<HTMLElement>('.tile')[next]?.focus(); });
   filters(); list();
   show(all.find((c) => c.driver && /^Temp Hum/.test(c.name)) ?? all.find((c) => c.driver) ?? (all[0] as Card));
+  $('t-sub').textContent = `Un exemple. Choisissez la vôtre dans « Les cartes ». ${$('t-sub').textContent}`;
 }

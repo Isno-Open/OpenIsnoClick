@@ -6,7 +6,7 @@ import { editFile, newFile, type Proposal } from '../lib/github.ts';
 import { currentViews, isAlways, itemLabel, judge, room, spanOf, turnsOf, viewErrors, type Span } from '../lib/rules.ts';
 import { exampleSource, LABEL, newWorld, scaleOf } from '../lib/sample.ts';
 import { COLORS, FIRMWARES, ICONS, ITEM, KIND, MISSING, SIDE, type Entity, type FirmwareId, type Item, type ItemType, type Rules, type Turn, type View } from '../lib/types.ts';
-import { $, button, chip, copy, el, field, fill, fold, group, link, paint, visible, type Child } from './dom.ts';
+import { $, button, chip, copy, COPY_REFUSED, el, field, fill, fold, focusOn, group, link, paint, visible, type Child } from './dom.ts';
 
 const VIEW: Record<string, string> = { 'radio-live': 'Radio', shutter: 'Volet', network: 'Wi-Fi', stove: 'Poêle' };
 const viewName = (s: string): string => VIEW[s] ?? s;
@@ -19,7 +19,7 @@ const COLOR_NAME: Record<string, string> = { white: 'blanc', grey: 'gris', dark:
 const RULES_MAX = 3, TICK = 500, FREE_PRIORITY = 40;
 
 export function design(engine: Engine): void {
-  let fw: FirmwareId = 'openprofalux', text = '', view: View | null = null, errors: string[] = [], selected = -1, turn = -1, now = 1000, last = 0, drawn = false;
+  let fw: FirmwareId = 'openprofalux', text = '', view: View | null = null, errors: string[] = [], selected = -1, turn = -1, now = 1000, last = 0, drawn = false, partial = false;
   let world = newWorld(fw), example: (n: string) => Value = () => undefined;
   const entities = (): Entity[] => FIRMWARES[fw].entities, entity = (n: string): Entity | undefined => entities().find((e) => e.name === n);
 
@@ -33,7 +33,7 @@ export function design(engine: Engine): void {
   const area = (): HTMLTextAreaElement => $<HTMLTextAreaElement>('pen-yaml');
   function read(): void { const j = judge(text, fw); view = j.view; errors = j.errors; build(); }
   /* Une vue dont la forme est bonne se dessine, même si elle n'est pas encore acceptable. */
-  function build(): void { drawn = false; if (!view) return; const v = view; const fine = v.items.filter((i) => !viewErrors({ ...v, items: [i] }, entities()).length); if (!fine.length) return; drawn = true; engine.build({ ...v, items: fine }, fw, fine.indexOf(v.items[selected] as Item)); }
+  function build(): void { drawn = partial = false; if (!view) return; const v = view; const fine = v.items.filter((i) => !viewErrors({ ...v, items: [i] }, entities()).length); partial = fine.length < v.items.length; if (!fine.length) { paint($<HTMLCanvasElement>('pen'), new Uint8Array(2 * SIDE * SIDE)); return; } drawn = true; partial = !engine.build({ ...v, items: fine }, fw, fine.indexOf(v.items[selected] as Item)) || partial; }
   /** Un changement fait à la souris : dans le texte, puis tout se relit. */
   function change(edit: (v: View) => void, what: 'all' | 'live' = 'all'): void {
     if (!view) return;
@@ -52,8 +52,11 @@ export function design(engine: Engine): void {
     const known = view ? FIRMWARES[fw].screens[view.screen] : undefined, same = known === text, first = errors[0], s = $('pen-state');
     let p: Proposal | null = null;
     if (!first && view && !same) p = known !== undefined ? editFile(`screens/${fw}/${view.screen}.yaml`) : newFile(`screens/${fw}`, `${view.screen}.yaml`, text);
-    s.textContent = first ? `À corriger : ${first}${errors.length > 1 ? ` (et ${errors.length - 1} autre${errors.length > 2 ? 's' : ''})` : ''}` : same ? 'C\'est la vue actuelle, sans changement' : p?.paste ? 'Prête. Le bouton copie le fichier : sur GitHub, remplacez tout le contenu par le vôtre' : 'Prête : GitHub s\'ouvre avec le fichier déjà rempli';
-    s.className = first ? 'state todo' : same ? 'state' : 'state good';
+    /* Une vue neuve n'est pas en faute : il lui manque juste son moment. */
+    const fresh = errors.length === 1 && view !== null && !view.show?.length;
+    s.textContent = fresh ? 'Ajoutez « + Un moment », pour dire quand la montrer' : first ? `À corriger : ${first}${errors.length > 1 ? ` (et ${errors.length - 1} autre${errors.length > 2 ? 's' : ''})` : ''}` : same ? 'C\'est la vue actuelle, sans changement' : p?.paste ? 'Prête. Le bouton copie le fichier : sur GitHub, remplacez tout le contenu par le vôtre' : 'Prête : GitHub s\'ouvre avec le fichier déjà rempli';
+    if (!first && partial) s.textContent += '. L\'aperçu, lui, ne montre pas tout : la vue est trop chargée';
+    s.className = fresh ? 'state' : first ? 'state todo' : same ? 'state' : 'state good';
     const send = $<HTMLAnchorElement>('pen-send'); send.textContent = known !== undefined ? 'Proposer la modification' : 'Proposer la vue'; send.dataset.paste = p?.paste ? '1' : ''; link(send, p?.url ?? null);
     const name = $<HTMLInputElement>('pen-name'); if (document.activeElement !== name) name.value = view?.screen ?? ''; name.disabled = !view;
     $('pen-broken').hidden = Boolean(view); $('pen-editor').toggleAttribute('inert', !view);
@@ -89,7 +92,7 @@ export function design(engine: Engine): void {
     const put = (name: string, list: string[]): void => save({ ...rules, [name]: list });
     const rows = Object.entries(rules).map(([name, list]) => {
       const e = entity(name); if (!e) return el('p', { className: 'hint', textContent: `${name} : donnée inconnue` });
-      const swap = (to: string): void => { const t = entity(to); if (t) save(Object.fromEntries(Object.entries(rules).map(([n, l]) => n === name ? [to, [first(t)]] : [n, l]))); }, drop = (): void => { const r = { ...rules }; delete r[name]; save(r); };
+      const swap = (to: string): void => { const t = entity(to); if (t) save(Object.fromEntries(Object.entries(rules).map(([n, l]) => n === name ? [to, [first(t)]] : [n, l]))); }, drop = (): void => { const r = { ...rules }; delete r[name]; save(r); focusOn($('v-concevoir'), `${k}.more`); };
       const toggle = (w: string): void => { const on = list.includes(w), next = on ? list.filter((x) => x !== w) : [...list, w]; if (next.length) put(name, next); };
       const body = e.kind === KIND.number ? compare(e, list, (l) => put(name, l), `${k}.${name}`) : el('div', { className: 'chips' }, ...[...e.words, MISSING].map((w) => chip(wordText(w), list.includes(w), () => toggle(w), `${k}.${name}.${w}`, true)));
       return el('div', { className: 'rule' }, el('div', { className: 'rowline' }, pickEntity(name, (x) => usable(x) && !(x.name in rules), swap, `${k}.${name}`, 'Donnée à regarder'), el('button', { type: 'button', className: 'step', textContent: '×', onclick: drop, aria: { label: `Retirer la condition sur ${e.label.fr}` } })), body);
@@ -123,7 +126,7 @@ export function design(engine: Engine): void {
       group('Ou quand cette donnée vient de changer', el('div', { className: 'chips' }, ...entities().filter((e) => /(time|state|address|online|active)$/.test(e.name)).map((e) => chip(e.label.fr, t.changed?.includes(e.name) ?? false, set(n, (x) => { x.changed = x.changed?.includes(e.name) ? x.changed.filter((c) => c !== e.name) : [...(x.changed ?? []), e.name]; }), `turn.${n}.${e.name}`, true)))),
       el('div', { className: 'four' }, whole('Encore (secondes)', t.for_s, t.changed ? 1 : 0, 86_400, (v) => set(n, (x) => { if (v) x.for_s = v; else delete x.for_s; })(), `turn.${n}.for`), whole('Rang', t.priority, 1, 99, (v) => set(n, (x) => { x.priority = v; })(), `turn.${n}.priority`)),
       el('p', { className: 'hint', textContent: `Quand plusieurs vues peuvent s'afficher, le plus petit rang gagne. Déjà pris : ${taken || 'aucun'}.` }),
-      button('Retirer ce moment', () => { turn = -1; change((v) => { v.show?.splice(n, 1); }); }, `turn.${n}.drop`)] })),
+      button('Retirer ce moment', () => { turn = -1; change((v) => { v.show?.splice(n, 1); }); focusOn($('pen-show'), `turn.${n}`, `turn.${n - 1}`, 'turn.add'); }, `turn.${n}.drop`)] })),
       el('button', { type: 'button', className: 'chip', textContent: '+ Un moment', k: 'turn.add', onclick: () => { const used = new Set([...others, ...show].map((t) => t.priority)); let p = FREE_PRIORITY; while (used.has(p)) p++; turn = show.length; const e = entities().find((x) => x.kind === KIND.enum); change((v) => { v.show = [...(v.show ?? []), { priority: p, ...(e ? { when: { [e.name]: [e.words[1] ?? e.words[0] ?? MISSING] } } : {}) }]; }); } }));
   }
 
@@ -144,7 +147,7 @@ export function design(engine: Engine): void {
     const toEntity = (name: string): void => set((x) => { const e = entity(name); x.entity = name; delete x.format; delete x.words; if (x.range && e) x.range = scaleOf(e); });
     const text = i.type === ITEM.text, writes = text || i.type === ITEM.entity;
     return [
-      text && field('Texte', el('input', { className: 'in', type: 'text', value: i.text ?? '', maxLength: 120, k: k('text'), oninput: (e) => { const t = typed(e); if (t) set((x) => { x.text = t; if (!/\{[a-z0-9_.]+\}/.test(t)) { delete x.empty; delete x.words; } }, 'live'); } })),
+      text && field('Texte', el('input', { className: 'in', type: 'text', value: i.text ?? '', maxLength: 120, k: k('text'), oninput: (e) => { const t = typed(e); set((x) => { x.text = t; if (!/\{[a-z0-9_.]+\}/.test(t)) { delete x.empty; delete x.words; } }, 'live'); } })),
       text && field('Y glisser une donnée', pickEntity('', () => true, (name) => set((x) => { x.text = `${(x.text ?? '').trimEnd()} {${name}}`; }), k('insert'), 'Donnée à ajouter', 'Choisir…')),
       i.entity !== undefined && field('Donnée', pickEntity(i.entity, (e) => i.type === ITEM.shutter ? e.unit === '%' : i.type === ITEM.entity || e.kind === KIND.number, toEntity, k('entity'), 'Donnée')),
       i.icon !== undefined && group('Icône', el('div', { className: 'chips' }, ...Object.keys(ICONS).map((c) => chip(ICON_NAME[c] ?? c, i.icon === c, () => set((x) => { x.icon = c; }), k(`icon.${c}`), true)))),
@@ -154,7 +157,7 @@ export function design(engine: Engine): void {
       writes && group('Alignement', el('div', { className: 'chips' }, ...([['left', 'à gauche'], ['center', 'au centre'], ['right', 'à droite']] as const).map(([v, t]) => chip(t, (i.align ?? 'left') === v, () => set((x) => { const [from, , w] = extent(x); if (v === 'left') delete x.align; else x.align = v; x.at = [anchor(from, w, v), x.at[1]]; }), k(`align.${v}`), true)))),
       i.type !== ITEM.shutter && group('Couleur', el('div', { className: 'chips' }, ...Object.entries(COLORS).map(([c, { hex }]) => el('button', { type: 'button', className: 'swatch', title: COLOR_NAME[c] ?? c, style: `background:${hex}`, k: k(`color.${c}`), aria: { label: COLOR_NAME[c] ?? c, pressed: (i.color ?? 'white') === c }, onclick: () => set((x) => { x.color = c; }) })))),
       group('Visible seulement si', ruleEditor(i.when ?? {}, (r) => set((x) => { if (Object.keys(r).length) x.when = r; else delete x.when; }), k('when'))),
-      button('Retirer', () => { selected = -1; change((v) => { v.items.splice(n, 1); }); }, k('drop'))];
+      button('Retirer', () => { selected = -1; change((v) => { v.items.splice(n, 1); }); focusOn($('v-concevoir'), `item.${n}`, `item.${n - 1}`, ITEM.text); }, k('drop'))];
   }
   /** La place d'un élément, en points : pour le montrer, le choisir et le déplacer. */
   function extent(i: Item): [number, number, number, number] {
@@ -183,11 +186,12 @@ export function design(engine: Engine): void {
       grab = { x: px, y: py, at: i.at }; host.setPointerCapture(e.pointerId); e.preventDefault();
     });
     host.addEventListener('pointermove', (e) => {
-      if (!grab || !view) return; const i = view.items[selected]; if (!i) return;
+      if (!grab || !view) return; if (!host.offsetWidth) { grab = null; return; }   /* l'onglet a changé en plein geste */
+      const i = view.items[selected]; if (!i) return;
       const [px, py] = at(e), [ex, ey, w, h] = extent(i), dx = i.at[0] - ex, limit = (v: number, a: number, b: number): number => Math.max(a, Math.min(Math.max(a, b), Math.round(v)));   /* tout l'élément reste dans l'écran */
       const to: [number, number] = [limit(grab.at[0] + px - grab.x, Math.ceil(dx), Math.floor(SIDE - w + dx)), limit(grab.at[1] + py - grab.y, i.at[1] - ey, SIDE - h)];
       if (to[0] === i.at[0] && to[1] === i.at[1]) return;
-      const first = moved === null; moved = to; if (first) requestAnimationFrame(() => { const m = moved; moved = null; if (m) change((v) => { const x = v.items[selected]; if (x) x.at = m; }, 'live'); });
+      const first = moved === null; moved = to; if (first) requestAnimationFrame(() => { const m = moved; moved = null; if (m && host.offsetWidth) change((v) => { const x = v.items[selected]; if (x) x.at = m; }, 'live'); });
     });
     const drop = (): void => { if (grab) { grab = null; requestAnimationFrame(items); } }; host.addEventListener('pointerup', drop); host.addEventListener('pointercancel', drop);
   }
@@ -200,6 +204,6 @@ export function design(engine: Engine): void {
   area().addEventListener('input', () => { text = area().value; read(); if (view && selected >= view.items.length) selected = -1; all(); });
   $('pen-name').addEventListener('input', (e) => { const v = (e.target as HTMLInputElement).value.trim(); change((x) => { x.screen = v; }, 'live'); choices(); });
   $('pen-copy').addEventListener('click', (e) => { void copy(text, e.currentTarget as HTMLButtonElement, area()); });
-  $('pen-send').addEventListener('click', (e) => { if ((e.currentTarget as HTMLElement).dataset.paste) void copy(text, null, area()); });
+  $('pen-send').addEventListener('click', (e) => { if ((e.currentTarget as HTMLElement).dataset.paste) void copy(text, null, area()).then((ok) => { if (!ok) { $('pen-state').textContent = COPY_REFUSED; $('pen-state').className = 'state todo'; } }); });
   pointer(); open('openprofalux', 'shutter'); requestAnimationFrame(frame);
 }

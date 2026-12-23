@@ -22,6 +22,9 @@ export function fill(host: Element, ...kids: Child[]): void {
   again?.focus({ preventScroll: true });
   if (again instanceof HTMLInputElement && at !== null) again.setSelectionRange(at, at);
 }
+/** Après un retrait : le clavier va au premier contrôle qui existe encore. */
+export function focusOn(host: Element, ...keys: string[]): void { const all = [...host.querySelectorAll<HTMLElement>('[data-k]')]; for (const k of keys) { const n = all.find((x) => x.dataset.k === k); if (n) { n.focus({ preventScroll: true }); return; } } }
+export const COPY_REFUSED = 'Votre navigateur a refusé la copie : copiez le fichier à la main, puis collez-le sur GitHub';
 export const chip = (text: string, on: boolean, go: () => void, k: string, small = false): HTMLButtonElement => el('button', { type: 'button', className: small ? 'chip small' : 'chip', textContent: text, onclick: go, aria: { pressed: on }, k });
 export const button = (text: string, go: () => void, k: string): HTMLButtonElement => el('button', { type: 'button', className: 'btn', textContent: text, onclick: go, k });
 export const field = (label: string, input: HTMLElement): HTMLElement => el('label', { className: 'f' }, el('span', { textContent: label }), input);
@@ -36,9 +39,10 @@ export function fold(f: Fold): HTMLElement {
 }
 /** Un lien qui a l'air d'un bouton ; sans adresse, il est éteint, et le clavier passe. */
 export function link(a: HTMLAnchorElement, url: string | null): void { if (url) { a.href = url; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); } }
-export async function copy(text: string, from: HTMLButtonElement | null, fallback?: HTMLTextAreaElement): Promise<void> {
+/** Faux si le navigateur a refusé : l'appelant le dit. */
+export async function copy(text: string, from: HTMLButtonElement | null, fallback?: HTMLTextAreaElement): Promise<boolean> {
   const say = (t: string): void => { if (!from) return; const was = from.dataset.was ?? from.textContent ?? ''; from.dataset.was = was; from.textContent = t; setTimeout(() => { from.textContent = was; }, 2000); };
-  try { await navigator.clipboard.writeText(text); say('Copié'); } catch { fallback?.select(); say('Sélectionné'); }
+  try { await navigator.clipboard.writeText(text); say('Copié'); return true; } catch { fallback?.select(); say('Sélectionné'); return false; }
 }
 export function paint(canvas: HTMLCanvasElement, rgb565: Uint8Array): void {
   const c = canvas.getContext('2d'); if (!c) return;

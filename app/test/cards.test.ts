@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import drivers from '../drivers.json' with { type: 'json' };
-import { allCards, clickId, clickProblems, clickText, matches, measuresOf, NEW_DETAILS, type Card, type Catalog } from '../src/lib/cards.ts';
+import { allCards, clickId, clickProblems, clickText, matches, measuresOf, NEW_DETAILS, retype, type Card, type Catalog, type Measure } from '../src/lib/cards.ts';
 
 const known = drivers as Catalog, all = allCards(known, new Set(['MIKROE-3444'])), ready = all.filter((c) => c.driver), filled = { ...NEW_DETAILS, maker: 'STMicro electronics', chip: 'HTS-221' };
 /* Le vrai contrôle du dépôt, sur les fichiers que la page écrit. */
@@ -31,4 +31,11 @@ test('on cherche en français, avec ou sans accents ni espaces', () => {
   for (const q of ['température', 'temperature', 'humidité', 'baromètre', 'relais', 'lumières', 'CO2', 'temp hum 4', 'MIKROE-3444', 'mikroe3444']) expect(names(q).length, q).toBeGreaterThan(0);
   expect(names('MIKROE-3444')).toEqual(['Ambient 6 Click']); expect(names('zzzz')).toEqual([]); expect(names('température humidité').length).toBeLessThan(names('température').length);
   expect(all[0]?.name).toBe('Ambient 6 Click');
+});
+
+test('changer ce que mesure une valeur : son identifiant suit, sans doublon, et le nom choisi reste', () => {
+  const m = measuresOf({ slug: 'x', name: 'X', mpn: 'MIKROE-1', path: 'p', bus: 'i2c', read: [{ call: 'a', outputs: ['humidity'] }, { call: 'b', outputs: ['temperature'] }] }), [a, b] = m as [Measure, Measure];
+  retype(m, a, 'temperature'); expect(a.name).toBe('temperature_2'); expect(a.fr).toBe('Température');
+  b.fr = 'Cave'; retype(m, b, 'humidity'); expect(b).toMatchObject({ name: 'humidity', fr: 'Cave', en: 'Humidity' });
+  retype(m, a, ''); expect(a.name).toBe('value');
 });
