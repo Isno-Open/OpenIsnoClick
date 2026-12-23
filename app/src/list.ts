@@ -3,7 +3,7 @@ import { matches } from './lib/search.ts';
 import { $ } from './ui/dom.ts';
 
 const PAGE = 24;
-const cards = [...$('supported').children] as HTMLElement[], chips = [...$('sorts').querySelectorAll<HTMLButtonElement>('button')], input = $<HTMLInputElement>('find');
+const cards = [...$('supported').children].filter((c) => c.id !== 'yours') as HTMLElement[], chips = [...$('sorts').querySelectorAll<HTMLButtonElement>('button')], input = $<HTMLInputElement>('find');
 let shown = PAGE;
 const pressed = (b: HTMLButtonElement): boolean => b.getAttribute('aria-pressed') === 'true';
 

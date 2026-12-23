@@ -61,19 +61,27 @@ def fetch(click, out):
     return path
 
 
+RETVAL = "_RETVAL"   # le type rendu par les anciens pilotes : RELAY2_RETVAL, et RELAY2_OK quand tout va bien
+
+
 def prototypes(vendor):
     """Les fonctions que le pilote officiel déclare : nom -> (type rendu, [types des paramètres])."""
     text = "\n".join(h.read_text(encoding="utf-8", errors="replace") for h in sorted(vendor.glob("include/*.h")))
+    fine = set(re.findall(r"^[ \t]*#define[ \t]+(\w+)_OK[ \t]+\(?(?:0x[0-9A-Fa-f]+|\d+)", text, re.M))
     text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
     found = {}
     for kind, name, params in re.findall(r"^[ \t]*(\w+)[ \t]+(\w+)\s*\(([^;{}()]*)\)\s*;", text, re.M):
+        if kind.endswith(RETVAL) and kind[:-len(RETVAL)] not in fine:
+            kind = "int"   # pas de X_OK : zéro veut dire bien, comme partout ailleurs
         found[name] = (kind, [re.sub(r"\s*\w+$", "", re.sub(r"\s+", " ", p).strip()).replace(" *", "*") for p in params.split(",")])
     return found
 
 
 def step(kind, call):
-    """Un appel dont l'échec se voit : une fonction qui rend un code d'erreur le rend non nul."""
-    return "    %s;" % call if kind == "void" else "    if (%s != 0) return false;" % call
+    """Un appel dont l'échec se voit. Un code d'erreur est non nul, sauf dans les anciens pilotes : ils nomment ce que vaut
+    « bien », et ce n'est pas toujours zéro (RELAY2_OK vaut 0x70)."""
+    well = kind[:-len(RETVAL)] + "_OK" if kind.endswith(RETVAL) else "0"
+    return "    %s;" % call if kind == "void" else "    if (%s != %s) return false;" % (call, well)
 
 
 def takes_integer(params, args):

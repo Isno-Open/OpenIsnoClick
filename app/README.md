@@ -33,18 +33,19 @@ cd app && npm ci && npm run types && npm test
 
 ## Les catalogues
 
-Engendrés, jamais modifiés à la main, les deux premiers depuis la même version de MikroE :
+Engendrés, jamais modifiés à la main, dans cet ordre, les trois premiers depuis la même version de MikroE :
 
 ```bash
-python3 tools/index_drivers.py <copie de mikrosdk_click_v2>   # drivers.json : 168 capteurs dont un seul fichier suffit
+python3 tools/index_drivers.py <copie de mikrosdk_click_v2>   # drivers.json : les capteurs dont un seul fichier suffit
 python3 tools/index_cards.py <copie de mikrosdk_click_v2>     # cards.json : les 1 887 cartes, leur liaison et leur sorte
-python3 tools/index_chips.py                                # chips.json : la puce de ces capteurs, d'après TME (jeton d'API)
+python3 tools/index_relays.py <copie de mikrosdk_click_v2>    # relays.json : les cartes à relais, et leurs commandes
+python3 tools/index_chips.py                                # chips.json : la puce de ces cartes, d'après TME (jeton d'API)
 ```
 
-`index_drivers.py` essaie chaque pilote officiel comme le ferait la CI et ne garde que ceux qui passent. `chips.json` est une proposition : la page demande de la vérifier, et le fichier proposé le dit. La sorte d'une carte est déduite de son nom : elle sert à chercher, elle peut se tromper.
+`index_drivers.py` et `index_relays.py` essaient chaque pilote officiel comme le ferait la CI et ne gardent que ceux qui passent. Pour un relais, l'essai voit que « marche » et « arrêt » diffèrent, pas lequel ferme le contact : la page demande de le vérifier. `chips.json` est une proposition : la page demande de la vérifier, et le fichier proposé le dit. La sorte d'une carte est déduite de son nom : elle sert à chercher, elle peut se tromper.
 
 ## Ce qui n'y est pas encore
 
-- le formulaire des cartes qui commandent (relais, lampes) : elles s'écrivent à la main, voir [CONTRIBUTING.md](../CONTRIBUTING.md) ;
+- le formulaire des lampes, des moteurs et des sorties réglables : elles s'écrivent à la main, voir [CONTRIBUTING.md](../CONTRIBUTING.md) ;
 - l'allemand, l'anglais et l'italien ;
 - se servir autrement d'une Click déjà intégrée, et en combiner plusieurs : à définir avec les firmwares.

@@ -659,22 +659,6 @@
    ]
   },
   {
-   "slug": "charger3",
-   "name": "Charger 3 Click",
-   "mpn": "MIKROE-4449",
-   "path": "clicks/charger3/lib_charger3",
-   "bus": "i2c",
-   "address": 47,
-   "read": [
-    {
-     "call": "charger3_calc_digipot_res",
-     "outputs": [
-      "calc_digipot_res"
-     ]
-    }
-   ]
-  },
-  {
    "slug": "co_2",
    "name": "CO 2 Click",
    "mpn": "MIKROE-3196",
@@ -937,21 +921,6 @@
      "outputs": [
       "voltage",
       "current"
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "dac6",
-   "name": "DAC 6 Click",
-   "mpn": "MIKROE-4206",
-   "path": "clicks/dac6/lib_dac6",
-   "bus": "spi",
-   "read": [
-    {
-     "call": "dac6_set_output",
-     "outputs": [
-      "set_output"
      ]
     }
    ]
@@ -1262,38 +1231,6 @@
      "call": "hallcurrent6_get_current",
      "outputs": [
       "get_current"
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "haptic3",
-   "name": "HAPTIC 3 Click",
-   "mpn": "MIKROE-5087",
-   "path": "clicks/haptic3/lib_haptic3",
-   "bus": "i2c",
-   "address": 74,
-   "read": [
-    {
-     "call": "haptic3_get_vibration_level",
-     "outputs": [
-      "level"
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "haptic4",
-   "name": "Haptic 4 Click",
-   "mpn": "MIKROE-6045",
-   "path": "clicks/haptic4/lib_haptic4",
-   "bus": "i2c",
-   "address": 74,
-   "read": [
-    {
-     "call": "haptic4_get_vibration_level",
-     "outputs": [
-      "level"
      ]
     }
    ]
@@ -1626,21 +1563,6 @@
      "call": "light2_get_light_data",
      "outputs": [
       "light_data"
-     ]
-    }
-   ]
-  },
-  {
-   "slug": "magneticrotary2",
-   "name": "Magnetic Rotary 2 Click",
-   "mpn": "MIKROE-4952",
-   "path": "clicks/magneticrotary2/lib_magneticrotary2",
-   "bus": "spi",
-   "read": [
-    {
-     "call": "magneticrotary2_get_angle",
-     "outputs": [
-      "angle"
      ]
     }
    ]
@@ -2125,6 +2047,21 @@
      "call": "rng_get_voltage",
      "outputs": [
       "get_voltage"
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "rtd2",
+   "name": "RTD 2 Click",
+   "mpn": "MIKROE-4282",
+   "path": "clicks/rtd2/lib_rtd2",
+   "bus": "spi",
+   "read": [
+    {
+     "call": "rtd2_get_temperature",
+     "outputs": [
+      "get_temperature"
      ]
     }
    ]
