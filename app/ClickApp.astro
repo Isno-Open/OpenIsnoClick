@@ -2,12 +2,9 @@
 /* L'application OpenIsnoClick, à poser dans une page : <ClickApp />. Le site apporte son en-tête, son pied et ses couleurs
  * (--bg, --text, --accent…) ; tout le reste est ici. Avant de construire : tools/gen_app.py et app/wasm/build.sh. */
 import './src/style.css';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-interface Props { root: string }
-const { root } = Astro.props;   /* le dépôt OpenIsnoClick, pour lire les Click déjà intégrées */
-const clicks = join(root, 'clicks');
-const done = readdirSync(clicks).filter((f) => f.endsWith('.yaml')).map((f) => /^mpn:\s*(MIKROE-\d+)/m.exec(readFileSync(join(clicks, f), 'utf8'))?.[1] ?? '').filter(Boolean);
+/* Les Click déjà intégrées : lues à la construction, dans clicks/. */
+const files = import.meta.glob<string>('../clicks/*.yaml', { query: '?raw', import: 'default', eager: true });
+const done = Object.values(files).map((t) => /^mpn:\s*(MIKROE-\d+)/m.exec(t)?.[1] ?? '').filter(Boolean);
 ---
 <main class="wrap click-app" id="click-app" data-done={done.join(',')}>
   <p class="beta">Page à l'essai. Rien ne part sans que vous le validiez sur GitHub, avec votre compte.</p>

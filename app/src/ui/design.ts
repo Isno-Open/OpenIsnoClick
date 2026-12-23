@@ -151,7 +151,7 @@ export function design(engine: Engine): void {
       el('div', { className: 'four' }, whole('Gauche', i.at[0], 0, SIDE, (x, v) => { x.at = [v, x.at[1]]; }), whole('Haut', i.at[1], 0, SIDE, (x, v) => { x.at = [x.at[0], v]; }),
         i.size ? whole('Largeur', i.size[0], 1, SIDE, (x, v) => { x.size = [v, x.size?.[1] ?? 1]; }) : whole('Taille', i.scale ?? 1, 1, 8, (x, v) => { if (v === 1) delete x.scale; else x.scale = v; }), i.size && whole('Hauteur', i.size[1], 1, SIDE, (x, v) => { x.size = [x.size?.[0] ?? 1, v]; })),
       i.range && el('div', { className: 'four' }, real('Échelle : de', Number(i.range[0]), (x, v) => { x.range = [v, Number(x.range?.[1] ?? 100)]; }), real('à', Number(i.range[1]), (x, v) => { x.range = [Number(x.range?.[0] ?? 0), v]; })),
-      writes && group('Alignement', el('div', { className: 'chips' }, ...([['left', 'à gauche'], ['center', 'au centre'], ['right', 'à droite']] as const).map(([v, t]) => chip(t, (i.align ?? 'left') === v, () => set((x) => { const w = extent(x), from = w[0]; if (v === 'left') delete x.align; else x.align = v; x.at = [Math.round(Math.min(SIDE, Math.max(0, v === 'left' ? from : v === 'center' ? from + w[2] / 2 : from + w[2]))), x.at[1]]; }), k(`align.${v}`), true)))),
+      writes && group('Alignement', el('div', { className: 'chips' }, ...([['left', 'à gauche'], ['center', 'au centre'], ['right', 'à droite']] as const).map(([v, t]) => chip(t, (i.align ?? 'left') === v, () => set((x) => { const [from, , w] = extent(x); if (v === 'left') delete x.align; else x.align = v; x.at = [anchor(from, w, v), x.at[1]]; }), k(`align.${v}`), true)))),
       i.type !== ITEM.shutter && group('Couleur', el('div', { className: 'chips' }, ...Object.entries(COLORS).map(([c, { hex }]) => el('button', { type: 'button', className: 'swatch', title: COLOR_NAME[c] ?? c, style: `background:${hex}`, k: k(`color.${c}`), aria: { label: COLOR_NAME[c] ?? c, pressed: (i.color ?? 'white') === c }, onclick: () => set((x) => { x.color = c; }) })))),
       group('Visible seulement si', ruleEditor(i.when ?? {}, (r) => set((x) => { if (Object.keys(r).length) x.when = r; else delete x.when; }), k('when'))),
       button('Retirer', () => { selected = -1; change((v) => { v.items.splice(n, 1); }); }, k('drop'))];
@@ -161,6 +161,11 @@ export function design(engine: Engine): void {
     const k = i.scale ?? 1, [x, y] = i.at; if (i.size) return [x, y, i.size[0], i.size[1]]; if (i.type === ITEM.icon) return [x, y, 8 * k, 8 * k];
     const shown = (name: string): string => { const e = entity(name); return e ? valueText(e) : ''; }, t = i.type === ITEM.text ? (i.text ?? '').replace(/\{([a-z0-9_.]+)\}/g, (_, n: string) => shown(n)) : (i.words ? Object.values(i.words)[0] ?? '' : i.format ? i.format.replace(/%(\.\d)?f/, '00').replaceAll('%%', '%') : shown(i.entity ?? ''));
     const w = Math.max(6 * k, Math.min(room(i, SIDE), [...t].length * 6 * k - k)); return [i.align === 'right' ? x - w : i.align === 'center' ? x - w / 2 : x, y, w, 8 * k];
+  }
+  /** Où ancrer un texte large de `w`, commençant en `from`, pour qu'il tienne entier dans l'écran. */
+  function anchor(from: number, w: number, align: 'left' | 'center' | 'right'): number {
+    const shift = align === 'left' ? 0 : align === 'center' ? w / 2 : w, low = Math.ceil(shift), high = Math.floor(SIDE - w + shift);
+    return Math.max(low, Math.min(high, Math.round(from + shift)));
   }
   function outline(): void {
     const i = view?.items[selected], box = $('pen-box'); box.hidden = !i; if (!i) return;
