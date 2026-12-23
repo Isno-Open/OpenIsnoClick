@@ -1,5 +1,6 @@
 #pragma once
-/* Quelle vue montrer, et quand la dalle s'éteint : lu dans screens/<firmware>/display.yaml. Unité pure. */
+/* Quelle vue montrer, et quand la dalle s'éteint : lu dans `show` de chaque vue, et dans
+ * `sleep` de screens/<firmware>/display.yaml. Unité pure. */
 #include "oic_view.h"
 
 /* Le tour d'une vue : tant que `when` est vrai, ou qu'une des entités de `changed` vient de changer, et for_ms après.

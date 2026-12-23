@@ -138,19 +138,28 @@ items:
 | `shutter` | un volet dans sa fenêtre | `entity` (une ouverture en %), `size` |
 | `icon`, `box` | une icône, un rectangle plein | `icon`, ou `size` |
 
-- **Une condition** : `when: { stove.state: [work] }` ne montre l'élément que dans ces états (`missing` : pas de valeur en ce moment) ; `color_if: { stove.alarm.active: red }` change sa couleur.
+- **Une condition** : `when: { stove.state: [work] }` ne montre l'élément que dans ces états (`missing` : pas de valeur en ce moment). Un nombre se compare : `when: { stove.room_temp: ["> 22"] }`, `["< 18"]` ou `["18..22"]` ; `color_if: { stove.alarm.active: red }` change sa couleur.
 - **Des mots** : `words` traduit les états, `empty` remplace le texte quand une valeur manque (sinon `--`).
 - **Un texte** se cale avec `align` (`left`, `center`, `right`), s'agrandit avec `scale`, et se coupe avec `..` au-delà de `width`. La police n'a pas d'accents : « É » s'écrit « E ».
 - **Les couleurs et les icônes** sont dans [schema/screen.yaml](schema/screen.yaml). Une icône s'y dessine en huit lignes de `#` et de `.`, sans code.
 
 ### Quelle vue, et quand
 
-Les vues d'un firmware sont dans [screens/](screens), un dossier par firmware. `display.yaml` dit laquelle montrer, et quand la dalle s'éteint :
+Les vues d'un firmware sont dans [screens/](screens), un dossier par firmware. **Une vue = un fichier**, qui dit aussi quand elle se montre :
 
 ```yaml
-turns:   # la première dont la condition est vraie
-  - { screen: shutter, when: { order.move: [opening, closing] }, changed: [order.time], for_s: 10 }
-  - { screen: radio-live }
+screen: shutter
+size: [96, 96]
+show:
+  - { priority: 20, when: { order.move: [opening, closing] }, changed: [order.time], for_s: 10 }
+items: [...]
+```
+
+Une vue a son tour tant que `when` est vrai, ou quand une donnée de `changed` change, et le garde encore `for_s` secondes. Si plusieurs y ont droit, la plus petite `priority` l'emporte. Une seule vue est sans condition, la dernière : celle du reste du temps.
+
+À côté, `display.yaml` dit d'où viennent les données du firmware, et quand la dalle se met en veille :
+
+```yaml
 sleep:   # vive après un changement, puis atténuée, puis éteinte : un OLED garde la trace d'une image fixe
   wake: [order.time, rx.last.time]
   dim_after: 1
@@ -158,7 +167,6 @@ sleep:   # vive après un changement, puis atténuée, puis éteinte : un OLED g
   off_after: 10
 ```
 
-- **Un tour** vient tant que `when` est vrai, ou quand une donnée de `changed` change, et dure encore `for_s` secondes. Le dernier est sans condition.
 - **`bright`** garde la dalle vive tant qu'une condition est vraie (une alarme) ; **`lit`** l'empêche de s'éteindre (un poêle en marche).
 - **L'utilisateur règle** la luminosité, le délai avant l'atténuation, la luminosité atténuée et le délai avant l'extinction (0 : jamais), dans l'interface du boîtier et dans Home Assistant, où l'écran apparaît comme une lampe. Le boîtier les retient. `dim_after`, `dim` et `off_after` ne sont que les valeurs de départ, en minutes et en %.
 - **`source`** désigne les données du firmware, dans son dépôt, à un commit précis. Une vue qui demande une donnée que le firmware n'a pas est refusée. Sur un boîtier plus ancien, une donnée inconnue est simplement sans valeur.

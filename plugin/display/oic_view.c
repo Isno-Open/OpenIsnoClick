@@ -101,6 +101,7 @@ bool oic_rules_hold(const oic_rule_t *rules, uint8_t count, oic_source_t source)
         const bool known = oic_read(source, rules[i].entity, &v);
         bool one = false;
         for (int k = 0; k < rules[i].values_count; k++) one |= rules[i].values[k] ? known && strcmp(rules[i].values[k], v.text) == 0 : !known;
+        for (int k = 0; k < rules[i].ranges_count; k++) one |= known && v.number >= rules[i].ranges[k].low && v.number <= rules[i].ranges[k].high;
         if (!one) return false;
     }
     return true;

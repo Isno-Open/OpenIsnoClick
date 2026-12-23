@@ -68,7 +68,10 @@ class Refusals(Screens):
         self.bad_item({"type": "text", "text": "{room.state}", "at": [0, 0], "words": {"stopped": "NON"}}, "ne vaut « stopped »")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "empty": "RIEN"}, "demande une entité")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["idle", "stopped"]}}, "ne vaut jamais")
-        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": ["1"]}}, "ne vaut jamais")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": ["1"]}}, "est un nombre")
+        for odd in ("> many", "22..18", ">", "1.2.3", "> 3402823466385288598117%s" % ("0" * 17), "0..1" + "0" * 39, "< -1" + "0" * 39):
+            self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": [odd]}}, "est un nombre")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["> 2"]}}, "ne vaut jamais")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.nothing": ["on"]}}, "entité inconnue")
 
     def test_place(self):
@@ -89,12 +92,13 @@ class Refusals(Screens):
             self.file("screen.yaml", doc)
             self.refused(s.palette, needle)
 
-    def display(self, path=(), value=None, needles=()):
-        """L'exemple de fixtures/display, changé ou non : refusé, ou lu."""
+    def display(self, path=(), value=None, needles=(), name=None):
+        """L'exemple de fixtures/display, un de ses fichiers changé ou non : refusé, ou lu."""
         folder = Path(self.tmp.name) / "demo"
         shutil.copytree(FIX / "display" / "demo", folder, dirs_exist_ok=True)
         if path:
-            (folder / s.DISPLAY).write_text(json.dumps(edit(g.read_yaml(folder / s.DISPLAY), list(path), value)), encoding="utf-8")
+            f = folder / (name or s.DISPLAY)
+            f.write_text(json.dumps(edit(g.read_yaml(f), list(path), value)), encoding="utf-8")
         files = FIX / "entities.yaml", FIX / "board.json"
         if not needles:
             return s.load_display(folder, self.voc, files)
@@ -102,16 +106,18 @@ class Refusals(Screens):
 
     def test_display(self):
         doc, screens, _ = self.display()
-        self.assertEqual((doc["firmware"], len(screens)), ("demo", 3))
-        for path, value, needle in (
-                (["firmware"], "other", "nom du dossier"), (["source", "commit"], "main", "ne respecte pas"), (["typo"], 1, "champ inconnu"),
-                (["turns", 0, "screen"], "nothing", "pas de vue de ce nom"), (["turns", 0, "screen"], "rest", "jamais montrée : « alert »"),
-                (["turns", 0, "when"], {"room.alarm": ["maybe"]}, "ne vaut jamais « maybe »"), (["turns", 0, "when"], None, "ne viendraient jamais"),
-                (["turns", 2, "when"], {"room.alarm": ["on"]}, "la dalle reste noire"), (["turns", 1, "for_s"], None, "ne dure pas"),
-                (["turns", 1, "changed"], ["room.nothing"], "entité inconnue « room.nothing »"), (["sleep", "wake"], ["room.nothing"], "entité inconnue"),
-                (["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"), (["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"),
-                (["sleep", "dim_after"], 10, "va avant"), (["sleep", "off_after"], 0, "hors borne")):
-            self.display(path, value, (needle,))
+        self.assertEqual((doc["firmware"], [t["screen"] for t in s.turns_of(screens)]), ("demo", ["alert", "order", "rest"]))
+        turn = ["show", 0]
+        for name, path, value, needle in (
+                (None, ["firmware"], "other", "nom du dossier"), (None, ["source", "commit"], "main", "ne respecte pas"), (None, ["typo"], 1, "champ inconnu"),
+                (None, ["sleep", "wake"], ["room.nothing"], "entité inconnue"), (None, ["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"),
+                (None, ["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"), (None, ["sleep", "dim_after"], 10, "va avant"), (None, ["sleep", "off_after"], 0, "hors borne"),
+                ("alert.yaml", ["show"], None, "jamais montrée"), ("alert.yaml", turn + ["when"], {"room.alarm": ["maybe"]}, "ne vaut jamais « maybe »"),
+                ("alert.yaml", turn + ["when"], None, "ne viendraient jamais"), ("alert.yaml", turn + ["when"], {}, "ne viendraient jamais"), ("alert.yaml", turn + ["priority"], 20, "même priorité que alert"),
+                ("rest.yaml", turn + ["when"], {"room.alarm": ["on"]}, "la dalle reste noire"), ("order.yaml", turn + ["for_s"], None, "ne dure pas"),
+                ("order.yaml", turn + ["changed"], ["room.nothing"], "entité inconnue « room.nothing »"), ("order.yaml", turn + ["priority"], 0, "hors borne")):
+            self.display(path, value, (needle,), name)
+            shutil.rmtree(Path(self.tmp.name) / "demo")
 
     def test_settings(self):
         """Les réglages déclarés suivent l'ordre du pilote."""
@@ -224,6 +230,11 @@ class Drawing(Screens):
         gone = {**box, "when": {"room.opening": ["missing"], "room.state": ["idle", "missing"]}}
         for state, opening, seen in ((None, None, 16), ("idle", None, 16), ("running", None, 0), ("idle", 0, 0)):
             self.assertEqual(len(self.lit(self.draw({"room.state": state, "room.opening": opening}, gone))), seen)
+        for wanted, yes, no in ((["> 22"], (22.5, 1e9), (22, -5, None)), (["< -3.5"], (-4, -1e9), (-3.5, 0, None)), (["18..22"], (18, 20, 22), (17.9, 22.1, None)),
+                                (["< 10", "> 90"], (0, 100), (10, 50, 90, None)), (["missing", "0..1"], (None, 0, 1), (2,)), (["> 0"], (0.001,), (0, -1))):
+            rule = {**box, "when": {"room.opening": wanted}}
+            for value, seen in [(v, 16) for v in yes] + [(v, 0) for v in no]:
+                self.assertEqual(len(self.lit(self.draw({"room.opening": value}, rule))), seen, (wanted, value))
         icon = {"type": "icon", "icon": "arrow-up", "at": [0, 0], "color": "green", "color_if": {"room.alarm": "red"}}
         for alarm, color in (("on", RED), ("off", GREEN), (None, GREEN)):
             points = self.lit(self.draw({"room.alarm": alarm}, icon), color)

@@ -1,6 +1,8 @@
 # L'adresse à taper dans un navigateur : tant que le boîtier n'est pas sur le réseau, et un moment après.
 screen: network
 size: [96, 96]
+show:
+  - { priority: 10, when: { network.address: [missing] }, changed: [network.address], for_s: 15 }
 items:
   - { type: text, text: OpenXtraflame, at: [48, 0], align: center, color: grey }
   - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: cyan }

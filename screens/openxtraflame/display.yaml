@@ -1,14 +1,10 @@
-# Ce qu'un écran montre d'OpenXtraflame, et quand. Format : README.md, « Écrans ».
+# D'où viennent les données d'OpenXtraflame, et quand l'écran se met en veille. Ses vues sont à côté, un fichier chacune.
 firmware: openxtraflame
 source:   # ses entités, à une version exacte
   repo: Isno-Open/OpenXtraflame
   commit: 39c84f23b9e95468efef475e8f6743e2cf9360d2
   entities: entities.yaml
   board: boards/isno-super.json
-turns:
-  # L'adresse à taper dans un navigateur, puis le poêle.
-  - { screen: network, when: { network.address: [missing] }, changed: [network.address], for_s: 15 }
-  - { screen: stove }
 sleep:
   wake: [stove.online, stove.state, stove.power, stove.setpoint, network.address]
   dim_after: 1    # minute ; valeurs de départ, l'utilisateur les règle

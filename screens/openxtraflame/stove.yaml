@@ -1,6 +1,8 @@
 # Le poêle, d'un coup d'œil.
 screen: stove
 size: [96, 96]
+show:
+  - { priority: 90 }   # le reste du temps
 items:
   - { type: text, text: "{stove.name}", at: [0, 0], width: 84, color: grey, empty: OpenXtraflame }
   - { type: icon, icon: flame, at: [88, 0], color: orange, when: { stove.state: [work] } }

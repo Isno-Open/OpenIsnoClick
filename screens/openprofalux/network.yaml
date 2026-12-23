@@ -1,10 +1,16 @@
 # L'adresse à taper dans un navigateur, et où en est le Wi-Fi.
 screen: network
 size: [96, 96]
+show:
+  # L'adresse à taper : tant que le boîtier n'est pas sur le réseau de la maison, et un moment après.
+  - { priority: 10, when: { network.state: [setup, searching, fallback, missing] } }
+  - { priority: 30, changed: [network.address], for_s: 10 }
 items:
   - { type: text, text: OpenProfalux, at: [48, 0], align: center, color: grey }
-  - { type: icon, icon: wifi, at: [32, 16], scale: 4, color: orange }
-  - { type: icon, icon: wifi, at: [32, 16], scale: 4, color: cyan, when: { network.state: [connected] } }
-  - { type: entity, entity: network.state, at: [48, 54], align: center, color: grey, empty: PAS DE WI-FI, words: { setup: WI-FI A REGLER, searching: RECHERCHE..., connected: CONNECTE, fallback: WI-FI PERDU } }
-  - { type: text, text: "{network.address}", at: [48, 68], align: center, empty: PAS D'ADRESSE }
-  - { type: text, text: "{network.host}.local", at: [48, 82], align: center, color: grey, when: { network.state: [connected] }, empty: " " }
+  - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: orange }
+  - { type: icon, icon: wifi, at: [32, 20], scale: 4, color: cyan, when: { network.state: [connected] } }
+  # Au tout premier démarrage, le boîtier ouvre son propre Wi-Fi : dire quoi faire, pas seulement que rien n'est réglé.
+  - { type: text, text: REJOINDRE MON, at: [48, 54], align: center, color: grey, when: { network.state: [setup] } }
+  - { type: text, text: "WI-FI, PUIS :", at: [48, 64], align: center, color: grey, when: { network.state: [setup] } }
+  - { type: entity, entity: network.state, at: [48, 60], align: center, color: grey, when: { network.state: [searching, connected, fallback, missing] }, empty: PAS DE WI-FI, words: { searching: RECHERCHE..., connected: CONNECTE, fallback: WI-FI PERDU } }
+  - { type: text, text: "{network.address}", at: [48, 76], align: center, empty: PAS D'ADRESSE }

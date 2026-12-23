@@ -1,6 +1,9 @@
 # Le volet du dernier ordre : ses lames suivent sa position.
 screen: shutter
 size: [96, 96]
+show:
+  # Un volet commandé, par la carte ou par sa télécommande : jusqu'à dix secondes après la fin de son mouvement.
+  - { priority: 20, when: { order.move: [opening, closing] }, changed: [order.time], for_s: 10 }
 items:
   - { type: text, text: "{order.shutter}", at: [0, 0], width: 66 }
   - { type: icon, icon: arrow-right, at: [68, 0], color: yellow, when: { order.origin: [sent] } }

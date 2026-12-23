@@ -32,8 +32,11 @@ TAKES = {
 COMMON = {"type", "at", "when"}
 NUMERIC = {GRAPH, GAUGE, BAR, SHUTTER}
 OPENING_UNIT = "%"
+FLOAT_MAX = struct.unpack("f", b"\xff\xff\x7f\x7f")[0]
 BINARY_WORDS = ["off", "on"]           # OIC_OFF, OIC_ON
 MISSING = "missing"                    # dans « when » : l'entité n'a pas de valeur en ce moment
+FLOAT = r"(-?\d+(?:\.\d+)?)"
+RANGES = (re.compile(r">\s*%s" % FLOAT), re.compile(r"<\s*%s" % FLOAT), re.compile(r"%s\.\.%s" % (FLOAT, FLOAT)))   # « > 22 », « < 18 », « 18..22 »
 SCREENS = g.ROOT / "screens"           # un dossier par firmware : display.yaml, et ses vues
 DISPLAY = "display.yaml"
 FULL = 100                             # la luminosité de départ, en %
@@ -86,9 +89,35 @@ def rule_errors(rules, known):
             errors.append("entité inconnue « %s »" % name)
             continue
         for value in wanted:
-            if value != MISSING and value not in (words_of(known[name]) or ()):
+            if value == MISSING:
+                continue
+            if known[name]["kind"] == g.KIND_NUMBER:
+                if not range_of(value):
+                    errors.append("« when » : « %s » est un nombre, attendu « > 22 », « < 18 » ou « 18..22 », pas « %s »" % (name, value))
+            elif value not in (words_of(known[name]) or ()):
                 errors.append("« when » : « %s » ne vaut jamais « %s »" % (name, value))
     return errors
+
+
+def range_of(text):
+    """« > 22 », « < 18 » ou « 18..22 » : les bornes, comprises, sur 32 bits comme dans le boîtier. None : autre chose."""
+    over, under, between = (p.fullmatch(text) for p in RANGES)
+    found = over or under or between
+    if found and any(abs(float(x)) >= FLOAT_MAX for x in found.groups()):
+        return None   # le boîtier ne sait pas l'écrire
+    if between:
+        low, high = map(float, between.groups())
+        return (as_float(low), as_float(high)) if low <= high else None
+    return (next_float(float(over[1]), 1), FLOAT_MAX) if over else (-FLOAT_MAX, next_float(float(under[1]), -1)) if under else None
+
+
+def next_float(x, way):
+    """Le nombre de 32 bits juste après x, ou juste avant : « > 22 » ne compte pas 22."""
+    x = as_float(x)
+    if x == 0:
+        return way * 2.0 ** -149
+    bits = struct.unpack("i", struct.pack("f", x))[0]
+    return struct.unpack("f", struct.pack("i", bits + (way if x > 0 else -way)))[0]
 
 
 def references(item):
@@ -229,8 +258,10 @@ def c_rules(field, rules):
     """NULL dans la liste : « pas de valeur »."""
     rows = []
     for name, wanted in (rules or {}).items():
-        values = ["NULL" if v == MISSING else g.c_str(v) for v in wanted]
-        rows.append("{ %s, (const char *const[]){ %s }, %d }" % (g.c_str(name), ", ".join(values), len(values)))
+        ranges = [r for r in map(range_of, wanted) if r]
+        words = ["NULL" if v == MISSING else g.c_str(v) for v in wanted if not range_of(v)]
+        rows.append("{ %s }" % ", ".join([".entity = %s" % g.c_str(name)] + (table("values", "char *const", words) if words else [])
+                                         + table("ranges", "oic_range_t", ["{ %.9ef, %.9ef }" % r for r in ranges])))
     return table(field, "oic_rule_t", rows)
 
 
@@ -275,7 +306,7 @@ def generate(screens, entities, voc, name="SCREENS"):
     return "\n".join(out + ["    { NULL, 0, 0, NULL, 0 },   /* la fin */", "};"]) + "\n"
 
 
-# --- Ce qu'on montre d'un firmware : screens/<firmware>/display.yaml ------------------------------------------
+# --- Ce qu'on montre d'un firmware : ses vues, et display.yaml (d'où viennent ses données, la mise en veille) -----
 
 def published(source, folder):
     """Les entités et la carte d'un firmware, prises dans son dépôt au commit déclaré."""
@@ -288,23 +319,27 @@ def published(source, folder):
     return paths
 
 
+def turns_of(screens):
+    """Les tours de toutes les vues, dans l'ordre où le pilote les essaie : la priorité 1 d'abord."""
+    return sorted(({**t, "screen": s["screen"]} for s in screens for t in s.get("show", [])), key=lambda t: t["priority"])
+
+
 def display_errors(doc, screens, known):
-    """Chaque tour montre une vue qui existe, chaque vue a son tour, et ce qu'on surveille existe."""
-    errors, names = [], {s["screen"] for s in screens}
-    turns, sleep = doc["turns"], doc["sleep"]
+    """Chaque vue a son tour, un seul est sans condition et vient en dernier, et ce qu'on surveille existe."""
+    errors, turns, sleep = [], turns_of(screens), doc["sleep"]
     watched = list(sleep["wake"])
     for i, t in enumerate(turns):
-        where = "tour %d (%s)" % (i + 1, t["screen"])
+        where = "%s, priorité %d" % (t["screen"], t["priority"])
         errors += ["%s : %s" % (where, m) for m in rule_errors(t.get("when", {}), known)]
         watched += t.get("changed", [])
-        if t["screen"] not in names:
-            errors.append("%s : pas de vue de ce nom" % where)
+        if i and turns[i - 1]["priority"] == t["priority"]:
+            errors.append("%s : même priorité que %s" % (where, turns[i - 1]["screen"]))
         if "changed" in t and not t.get("for_s"):
             errors.append("%s : « changed » demande « for_s », un changement ne dure pas" % where)
-        always = not {"when", "changed"} & set(t)
+        always = not t.get("when") and not t.get("changed")   # comme oic_choose : un « when » vide ne retient rien
         if always != (i == len(turns) - 1):
-            errors.append("%s : %s" % (where, "les tours suivants ne viendraient jamais" if always else "le dernier tour est sans condition, sinon la dalle reste noire"))
-    errors += ["vue jamais montrée : « %s »" % n for n in sorted(names - {t["screen"] for t in turns})]
+            errors.append("%s : %s" % (where, "les vues suivantes ne viendraient jamais" if always else "la dernière vue est sans condition, sinon la dalle reste noire"))
+    errors += ["%s : « show » manque, elle ne serait jamais montrée" % s["screen"] for s in screens if not s.get("show")]
     errors += ["entité inconnue « %s »" % n for n in watched if n not in known or "instances" in known[n]]
     for key in ("bright", "lit"):
         errors += ["« %s » : %s" % (key, m) for m in rule_errors(sleep.get(key, {}), known)]
@@ -343,10 +378,10 @@ def generate_shows(displays, voc):
         out += ["static " + line if line.startswith("const oic_screen_t") else line for line in generate(screens, entities, voc, table_name).splitlines()]
         out += ["static const oic_turn_t %s_TURNS[] = {" % table_name]
         out += ["    { %s }," % ", ".join([".screen = %s, .for_ms = %du" % (g.c_str(t["screen"]), t.get("for_s", 0) * 1000)]
-                                          + c_rules("when", t.get("when")) + names("changed", t.get("changed"))) for t in doc["turns"]]
+                                          + c_rules("when", t.get("when")) + names("changed", t.get("changed"))) for t in turns_of(screens)]
         out += ["};"]
         rows += ["    { %s }," % ", ".join(
-            [".firmware = %s, .screens = %s, .count = %d, .turns = %s_TURNS, .turns_count = %d" % (g.c_str(doc["firmware"]), table_name, len(screens), table_name, len(doc["turns"])),
+            [".firmware = %s, .screens = %s, .count = %d, .turns = %s_TURNS, .turns_count = %d" % (g.c_str(doc["firmware"]), table_name, len(screens), table_name, len(turns_of(screens))),
              ".defaults = { %d, %d, %d, %d }" % (FULL, sleep["dim_after"], sleep["dim"], sleep["off_after"])]   # ordre d'oic_setting_t
             + names("wake", sleep["wake"]) + c_rules("bright", sleep.get("bright")) + c_rules("lit", sleep.get("lit")))]
     out += ["const oic_show_t OIC_SHOWS[] = {"] + rows + ["};", "const size_t OIC_SHOW_COUNT = %d;" % len(rows)]

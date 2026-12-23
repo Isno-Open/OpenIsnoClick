@@ -1,6 +1,8 @@
 # Ce que chaque radio entend, et la dernière trame reçue.
 screen: radio-live
 size: [96, 96]
+show:
+  - { priority: 90 }   # le reste du temps
 items:
   - { type: text, text: ISNO, at: [0, 0] }
   - { type: text, text: RADIO LIVE, at: [96, 0], align: right, color: grey }
