@@ -16,6 +16,8 @@
 #define UNKNOWN        "None"        /* pour Home Assistant : pas de valeur */
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
+#define NVS_SETTINGS   "click_set"   /* les réglages d'écran : « off_after=5,screen=60 » */
+#define SETTINGS_MAX   (MEASURES_MAX * (OIC_SLUG_MAX + 4))
 #define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_ITEM_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
 #define STATUS_MAX     2400
 #define CATALOG_STEP   2048
@@ -50,7 +52,7 @@ static int measures(oic_measure_t out[MEASURES_MAX]) {
 }
 
 static oic_measure_t measure(const oic_entity_t *e, float value) {
-    oic_measure_t m = { .kind = e->kind, .precision = e->precision, .diagnostic = e->diagnostic, .value = value };
+    oic_measure_t m = { .kind = e->kind, .precision = e->precision, .category = e->category, .value = value };
     oic_slug(e->name, m.slug, sizeof m.slug);
     strlcpy(m.label, e->label_fr, sizeof m.label);
     strlcpy(m.label_en, e->label_en, sizeof m.label_en);
@@ -115,9 +117,34 @@ bool oic_service_message(const char *topic, size_t topic_len, const char *data, 
     return true;
 }
 static void on_change(void) { s_host->announce_soon(); }
+/* Les réglages d'un écran, les mêmes quel que soit l'écran branché. Une seule clef : la NVS des boîtiers est petite. */
+static bool settings_load(char list[SETTINGS_MAX]) {
+    nvs_handle_t h;
+    size_t size = SETTINGS_MAX;
+    list[0] = 0;
+    if (nvs_open(s_host->nvs_namespace, NVS_READONLY, &h) != ESP_OK) return false;
+    const bool ok = nvs_get_str(h, NVS_SETTINGS, list, &size) == ESP_OK;
+    nvs_close(h);
+    if (!ok) list[0] = 0;
+    return ok;
+}
+static void keep(const oic_entity_t *e, float value) {
+    char slug[OIC_SLUG_MAX], before[SETTINGS_MAX], after[SETTINGS_MAX];
+    nvs_handle_t h;
+    oic_slug(e->name, slug, sizeof slug);
+    settings_load(before);
+    if (!oic_setting_put(before, slug, value, after, sizeof after) || nvs_open(s_host->nvs_namespace, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_str(h, NVS_SETTINGS, after) != ESP_OK || nvs_commit(h) != ESP_OK) ESP_LOGW(TAG, "réglage %s non retenu", slug);
+    nvs_close(h);
+}
+static bool recall(const oic_entity_t *e, float *value) {
+    char slug[OIC_SLUG_MAX], list[SETTINGS_MAX];
+    oic_slug(e->name, slug, sizeof slug);
+    return settings_load(list) && oic_setting_get(list, slug, value);
+}
 
 void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken) {
-    static oic_host_calls_t calls = { .on_value = on_value, .on_change = on_change };
+    static oic_host_calls_t calls = { .on_value = on_value, .on_change = on_change, .keep = keep, .recall = recall };
     if (!oic_choice_ok(choice)) choice = OIC_AUTO;
     if (s_host && !strcmp(choice, s_choice) && place_taken == s_place_taken) return;
     oic_stop();
@@ -171,8 +198,8 @@ void oic_service_announce(void) {
     const int n = measures(a->m);
     const bool up = oic_info(&a->info), running = up && n > 0;
     /* Effacer une annonce fait oublier à Home Assistant les réglages de l'entité : seulement si l'utilisateur a retiré
-     * la Click, ou si une AUTRE est branchée, écran compris. Débranchée, elle devient indisponible. */
-    const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE) || (up && a->info.display);
+     * la Click, ou si une AUTRE est branchée. Débranchée, elle devient indisponible. */
+    const bool removed = s_place_taken || !strcmp(s_choice, OIC_NONE);
     for (int i = 0; running && i < n; i++) {
         if (!oic_ha_config_topic(&a->box, oic_ha_component(a->m[i].kind), a->m[i].slug, a->topic, sizeof a->topic)
             || !oic_ha_config(&a->box, a->info.name, a->info.mpn, &a->m[i], a->config, sizeof a->config)

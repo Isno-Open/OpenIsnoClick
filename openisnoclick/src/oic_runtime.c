@@ -290,7 +290,7 @@ static void load(void) {
     if (!oic_store_slot(&slot) || oic_loader_open(slot, NULL, &HOST, &s.plugin, &s.click) != ESP_OK) return;
     const oic_plugin_t *p = s.plugin;
     const bool sensor = p->kind == OIC_KIND_SENSOR && (p->read || p->write) && s.click->entity_count <= VALUES_MAX;
-    const bool screen = p->kind == OIC_KIND_DISPLAY && p->show && p->copy && s.click->width && s.click->height && s.calls.value;
+    const bool screen = p->kind == OIC_KIND_DISPLAY && p->show && p->copy && s.click->entity_count <= VALUES_MAX && s.click->width && s.click->height && s.calls.value;
     if (p->start && p->stop && (sensor || screen)) return;
     s.plugin = NULL;
     s.click = NULL;
@@ -331,6 +331,16 @@ static bool fetch(known_t *k) {
 
 /* --- La vie de la Click ---------------------------------------------------------------------------------- */
 
+static bool screen(void) { return s.plugin->show != NULL; }
+/* Les réglages d'un écran : ceux du pilote, sauf ceux que l'utilisateur a changés. Un relais, lui, repart éteint. */
+static void restore(float *set) {
+    if (!s.plugin->read || !s.plugin->write) return;   /* un pilote d'écran 1.3.0 n'en a pas */
+    s.plugin->read(set);
+    for (size_t i = 0; s.calls.recall && i < s.click->entity_count; i++) {
+        float v;
+        if (s.calls.recall(&s.click->entities[i], &v) && s.plugin->write((uint32_t)i, v)) set[i] = v;
+    }
+}
 static void run(void) {
     halt();   /* perdue puis retrouvée : son écran repart de zéro */
     if (!s.plugin->start()) { set_state(OIC_STATE_MISSING); return; }
@@ -340,32 +350,39 @@ static void run(void) {
     strlcpy(s_info.id, s.click->id, sizeof s_info.id);
     strlcpy(s_info.name, s.click->name, sizeof s_info.name);
     strlcpy(s_info.mpn, s.click->mpn, sizeof s_info.mpn);
-    s_info.display = s.click->width != 0;
     if (!++s_info.run) s_info.run = 1;
     s_info_ok = true;
     for (int i = 0; i < VALUES_MAX; i++) { s.orders[i] = NAN; s.done_orders[i] = 0; }   /* un ordre d'avant ne vaut plus */
     portEXIT_CRITICAL(&s_mux);
     s.started = true;
     set_state(OIC_STATE_RUNNING);
-    for (size_t i = 0; i < s.click->entity_count; i++)   /* le pilote démarre tout éteint : le dire */
-        if (oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], 0);
+    float set[VALUES_MAX] = { 0 };   /* le pilote démarre tout éteint : le dire */
+    if (screen()) restore(set);
+    for (size_t i = 0; i < s.click->entity_count; i++) {
+        if (!oic_takes_orders(s.click->entities[i].kind)) continue;
+        s.done_orders[i] = set[i];
+        s.calls.on_value(s.click, &s.click->entities[i], set[i]);
+    }
 }
 /* Les ordres reçus : le dernier de chaque entité. Raté, l'état annoncé reste celui d'avant. */
 static void obey(void) {
     for (size_t i = 0; s.plugin->write && i < s.click->entity_count; i++) {
         portENTER_CRITICAL(&s_mux);
-        const float v = s.orders[i];
+        float v = s.orders[i];
         s.orders[i] = NAN;
         portEXIT_CRITICAL(&s_mux);
         if (isnan(v)) continue;
-        if (s.plugin->write((uint32_t)i, v)) s.done_orders[i] = v;
+        if (screen()) v = roundf(v);   /* un réglage est retenu à l'unité : ce qui s'applique est ce qui est retenu */
+        const bool done = s.plugin->write((uint32_t)i, v);
+        if (done && screen() && s.calls.keep && v != s.done_orders[i]) s.calls.keep(&s.click->entities[i], v);
+        if (done) s.done_orders[i] = v;
         else ESP_LOGW(TAG, "%s : ordre refusé", s.click->entities[i].name);
         s.calls.on_value(s.click, &s.click->entities[i], s.done_orders[i]);
     }
 }
 /* Mettre à jour un pilote éteint ce qu'il commande : jamais pendant que quelque chose marche. */
 static bool all_off(void) {
-    for (size_t i = 0; i < s.click->entity_count; i++) if (s.done_orders[i] != 0) return false;
+    for (size_t i = 0; !screen() && i < s.click->entity_count; i++) if (s.done_orders[i] != 0) return false;
     return true;
 }
 static void lost(void) {
@@ -404,7 +421,7 @@ static void update(void) {
 
 /* Lit la Click, ou redessine son écran ; à défaut, vérifie qu'elle est là. Faux : raté. */
 static bool visit(float *values) {
-    if (s.plugin->show) {
+    if (screen()) {
         xSemaphoreTake(s_draw, portMAX_DELAY);
         const bool ok = s.plugin->show((uint32_t)(esp_timer_get_time() / 1000));
         xSemaphoreGive(s_draw);
@@ -413,7 +430,7 @@ static bool visit(float *values) {
     return s.plugin->read ? s.plugin->read(values) : !s.click->i2c_address || answers(s.click->i2c_address);
 }
 static int64_t visit_period_us(void) {
-    return (s.plugin->show ? OIC_SHOW_MS : s.plugin->read ? s.click->period_s * 1000ll : PRESENCE_MS) * 1000ll;
+    return (screen() ? OIC_SHOW_MS : s.plugin->read ? s.click->period_s * 1000ll : PRESENCE_MS) * 1000ll;
 }
 
 static void task(void *arg) {

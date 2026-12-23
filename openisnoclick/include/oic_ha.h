@@ -28,7 +28,7 @@ typedef struct {
     char label[48], label_en[48], unit[12], device_class[32], state_class[20];
     uint32_t kind;             /* oic_kind_t */
     uint8_t precision;
-    bool diagnostic;
+    uint8_t category;          /* oic_category_t */
     float value;               /* NAN : pas de mesure */
 } oic_measure_t;
 
@@ -70,3 +70,7 @@ bool oic_list_add(char *list, size_t cap, const char *item);
 void oic_list_upgrade(const char *stored, char *list, size_t cap);
 /* Le premier de la liste à partir de *at, qui avance. Faux : fini. */
 bool oic_list_next(const char **at, char *item, size_t cap);
+
+/* Les réglages retenus, en une ligne : « off_after=5,screen=60 ». Faux : absent, ou ne tient pas. */
+bool oic_setting_get(const char *list, const char *slug, float *value);
+bool oic_setting_put(const char *list, const char *slug, float value, char *out, size_t cap);

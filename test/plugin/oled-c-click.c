@@ -52,7 +52,7 @@ int main(void) {
     memset(&p, 0, sizeof p);   /* l'émulateur lance cet essai deux fois */
     memset(p.ram, 0xEE, sizeof p.ram);
     const oic_plugin_t *d = oic_plugin_entry(&HOST);
-    CHECK(d->kind == OIC_KIND_DISPLAY && !d->read, "pas un écran");
+    CHECK(d->kind == OIC_KIND_DISPLAY, "pas un écran");
     CHECK(d->start(), "démarrage raté");
     CHECK(p.on && p.resets == 1 && p.hz == 6000000, "allumée %d, %u remise(s) à zéro, %u Hz", p.on, p.resets, (unsigned)p.hz);
     /* Les réglages qu'OpenProfalux emploie depuis la 0.2.23 sur une vraie dalle (boards/mikrobus/oled-c.json). */

@@ -34,7 +34,7 @@ int main(void) {
     CHECK(!oic_ha_config(&box, "Ambient 6 Click", "MIKROE-3444", &m, config, whole), "annonce coupée acceptée");
     CHECK(oic_ha_config(&box, "Ambient 6 Click", "MIKROE-3444", &m, config, whole + 1), "la place exacte suffit");
     /* Une mesure sans classe ni unité : les champs sont absents, pas vides (Home Assistant les refuserait). */
-    const oic_measure_t plain = { .slug = "qvar", .label = "Dit \"q\"\\\n", .diagnostic = true };
+    const oic_measure_t plain = { .slug = "qvar", .label = "Dit \"q\"\\\n", .category = OIC_CATEGORY_DIAGNOSTIC };
     CHECK(oic_ha_config(&box, "X", "MIKROE-1", &plain, config, sizeof config), "annonce");
     CHECK(!strstr(config, "device_class") && !strstr(config, "unit_of") && !strstr(config, "state_class") && strstr(config, "\"entity_category\":\"diagnostic\""), "%s", config);
     CHECK(strstr(config, "\"name\":\"Dit \\\"q\\\"\\\\\\u000a\""), "%s", config);
@@ -112,6 +112,18 @@ int main(void) {
     char upgraded[64];
     oic_list_upgrade("humidity,switch/relay_1,sensor/humidity,temperature", upgraded, sizeof upgraded);
     SAME(upgraded, "sensor/humidity,switch/relay_1,sensor/temperature");
+    /* Un réglage d'écran : un nombre avec son unité, rangé dans la configuration de l'appareil. */
+    const oic_measure_t after = { .slug = "off_after", .label = "Éteindre après", .unit = "min", .kind = OIC_KIND_LEVEL, .category = OIC_CATEGORY_CONFIG, .value = 10 };
+    CHECK(oic_ha_config(&box, "OLED C Click", "MIKROE-1585", &after, config, sizeof config), "annonce");
+    CHECK(strstr(config, "\"entity_category\":\"config\"") && strstr(config, "\"unit_of_measurement\":\"min\"") && strstr(config, "\"min\":0,\"max\":100"), "%s", config);
+    char kept[64], next[64];
+    float v = -1;
+    CHECK(!oic_setting_get("", "screen", &v) && oic_setting_put("", "screen", 60, kept, sizeof kept), "premier réglage");
+    CHECK(oic_setting_put(kept, "off_after", 0, next, sizeof next) && oic_setting_put(next, "screen", 7, kept, sizeof kept), "un autre, puis le premier changé");
+    SAME(kept, "off_after=0,screen=7");
+    CHECK(oic_setting_get(kept, "screen", &v) && v == 7 && oic_setting_get(kept, "off_after", &v) && v == 0, "relus");
+    CHECK(!oic_setting_get(kept, "off", &v) && !oic_setting_get("screen=abc", "screen", &v) && !oic_setting_get("screen=400", "screen", &v), "ni confondu, ni pris abîmé");
+    CHECK(!oic_setting_put(kept, "dim_after", 5, next, 24), "coupé");
     if (!s_fail) puts("Home Assistant : OK");
     return s_fail;
 }

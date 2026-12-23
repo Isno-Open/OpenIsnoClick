@@ -10,6 +10,9 @@ typedef enum { OIC_KIND_NUMBER, OIC_KIND_TEXT, OIC_KIND_ENUM, OIC_KIND_BINARY, O
 /* Celles qui se commandent : marche ou arrêt (0, 1), ou un niveau de 0 à 100. Les autres se lisent. */
 static inline int oic_takes_orders(uint32_t kind) { return kind >= OIC_KIND_SWITCH; }
 
+/* Où Home Assistant range l'entité. Même ordre que CATEGORIES (tools/gen_click.py). */
+typedef enum { OIC_CATEGORY_NONE, OIC_CATEGORY_DIAGNOSTIC, OIC_CATEGORY_CONFIG } oic_category_t;
+
 typedef struct {
     const char *name;           /* un nom à {…} est un modèle, rempli à l'exécution */
     uint32_t kind;              /* oic_kind_t */
@@ -17,7 +20,7 @@ typedef struct {
     const char *unit;
     const char *state_class;    /* Home Assistant ; "" = aucun */
     uint8_t precision;
-    uint8_t diagnostic;         /* 1 : entité de diagnostic, à ranger à part */
+    uint8_t category;           /* oic_category_t */
     uint8_t value_count;
     const char *const *values;  /* OIC_KIND_ENUM : la valeur courante est un rang dans cette liste */
     const char *label_fr, *label_en;

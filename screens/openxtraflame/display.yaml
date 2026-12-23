@@ -11,9 +11,9 @@ turns:
   - { screen: stove }
 sleep:
   wake: [stove.online, stove.state, stove.power, stove.setpoint, network.address]
-  bright_s: 60
-  dim: 20
-  off_s: 600
+  dim_after: 1    # minute ; valeurs de départ, l'utilisateur les règle
+  dim: 20         # %
+  off_after: 10   # minutes
   # Une alarme reste vive ; un poêle qui chauffe reste lisible ; éteint ou en veille, la dalle s'éteint aussi.
   bright: { stove.alarm.active: [on] }
   lit: { stove.state: [starting, loading_pellets, ignition, work, brazier_cleaning, final_cleaning, alarm, memory_alarm] }

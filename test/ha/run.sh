@@ -21,5 +21,7 @@ mutate "ordre pour une mesure accepté" '!oic_takes_orders(kind) || ' ''
 mutate "ordre d'un autre boîtier accepté" 'memcmp(topic, start, head) != 0 || ' ''
 mutate "sous-topic pris pour une entité" " || memchr(topic + head, '/', n)" ''
 mutate "ancienne liste gardée telle quelle" "if (strchr(one, '/')) oic_list_add" "if (one[0]) oic_list_add"
+mutate "réglage gardé en double" "(strncmp(one, slug, n) != 0 || one[n] != '=') && !oic_list_add" "(one[0] || n) && !oic_list_add"
+mutate "réglage rangé en diagnostic" '? "config" : "diagnostic"' '? "diagnostic" : "diagnostic"'
 echo "$count témoin(s)"
 exit "$fail"

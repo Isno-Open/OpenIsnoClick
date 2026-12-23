@@ -22,12 +22,12 @@ int main(void) {
     assert(strcmp(c->entities[0].name, "click.illuminance") == 0 && strcmp(c->entities[0].unit, "lx") == 0);
     assert(strcmp(c->entities[0].label_fr, "Luminosité") == 0);
     assert(strcmp(c->entities[0].device_class, OIC_CLASS_ILLUMINANCE) == 0 && c->width == 0);
-    assert(strcmp(c->entities[0].state_class, "measurement") == 0 && !c->entities[0].diagnostic);
+    assert(strcmp(c->entities[0].state_class, "measurement") == 0 && !c->entities[0].category);
     const oic_entity_t *state = find("room.state");
     assert(state->value_count == 2 && strcmp(state->values[0], "idle") == 0 && strcmp(state->values[1], "running") == 0);
     assert(rssi->values == NULL && rssi->value_count == 0);
     const oic_entity_t *hours = find("room.hours.p2");
-    assert(hours && strcmp(hours->state_class, "total_increasing") == 0 && strcmp(hours->unit, "h") == 0 && hours->diagnostic);
+    assert(hours && strcmp(hours->state_class, "total_increasing") == 0 && strcmp(hours->unit, "h") == 0 && hours->category);
     assert(strcmp(hours->label_fr, "Heures p2") == 0 && find("room.seen")->kind == OIC_KIND_TIMESTAMP);
     assert(OIC_I2C_SDA == 12 && OIC_I2C_SCL == 13);
     const int gpios[] = OIC_PIN_GPIOS;   /* ordre d'oic_pin_t : an rst cs sck miso mosi pwm int rx tx scl sda */
