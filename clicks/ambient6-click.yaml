@@ -26,6 +26,7 @@ chips:
     signature: { register: 0x07, mask: 0xFFFF, value: 0xC481 }
 power: { rail: 3v3, max_ma: 5 }
 period_s: 30
+tested_on: "ISNO Super (justesse des lux non vérifiée)"   # le 23/12/2026
 provides:
   - name: illuminance
     kind: number

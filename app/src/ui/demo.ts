@@ -38,7 +38,7 @@ export function demo(engine: Engine): void {
   function frame(real: number): void {
     requestAnimationFrame(frame);
     const due = Math.min(200, real - (last || real)) * speed; last = real;
-    if (!visible('v-demo')) return;
+    if (!visible('essayer')) return;
     owed += due; if (owed < TICK) return;
     while (owed >= TICK) { owed -= TICK; step(); }
     draw();

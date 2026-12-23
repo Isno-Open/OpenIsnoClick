@@ -1,0 +1,21 @@
+---
+/* Dessiner une vue d'écran, et la proposer. `home` : la page des cartes.
+ * Le site apporte son en-tête, son pied et ses couleurs. Avant de construire : tools/gen_app.py et app/wasm/build.sh. */
+import './src/style.css';
+interface Props { home: string }
+const { home } = Astro.props;
+---
+<main class="wrap click-app">
+  <p class="beta">Page à l'essai. Rien ne part sans que vous le validiez sur GitHub, avec votre compte.</p>
+  <a class="back" href={home}>← Les cartes prises en charge</a>
+  <section id="v-concevoir" aria-labelledby="h-concevoir"><h1 id="h-concevoir">Dessinez votre <span class="hl">écran</span></h1><p class="sub">Partez d'une vue existante, glissez ses éléments, changez une couleur. Le fichier s'écrit tout seul, et vous pouvez aussi le modifier à la main. Une vue acceptée s'affiche chez tout le monde.</p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="pen-firmware" role="group" aria-label="Le boîtier"></div><div class="chips" id="pen-views" role="group" aria-label="Partir de"></div>
+      <div class="module"><i class="pins"></i><div class="glass"><div id="pen-area"><canvas id="pen" width="96" height="96" role="img" aria-label="La vue en cours"></canvas><i id="pen-box" hidden></i></div></div><i class="pins"></i><small>touchez un élément, glissez-le</small></div>
+      <div class="chips" id="pen-add" role="group" aria-label="Ajouter un élément"></div></div>
+      <div class="panel"><h3>Le fichier</h3><label class="f"><span>Son nom</span><input class="in" id="pen-name" spellcheck="false" autocomplete="off" maxlength="40" /></label><textarea class="in" id="pen-yaml" rows="14" spellcheck="false" aria-label="Le contenu du fichier"></textarea></div></div>
+      <div class="col"><p class="panel todo" id="pen-broken" hidden>Le fichier a une erreur. Corrigez-le à gauche pour reprendre la souris.</p>
+        <div class="col" id="pen-editor"><div class="panel"><h3>Quand la montrer</h3><div class="list" id="pen-show"></div></div><div class="list" id="pen-items"></div></div></div></div>
+    <div class="savebar"><span class="state" id="pen-state" aria-live="polite">Chargement…</span><button class="btn" id="pen-copy" type="button">Copier le fichier</button><a class="btn primary" id="pen-send" target="_blank" rel="noopener">Proposer la vue</a></div></section>
+  <noscript><p class="panel">Cette page a besoin de JavaScript : l'écran que vous y voyez est un vrai programme.</p></noscript>
+</main>
+<script>import './src/screen.ts';</script>

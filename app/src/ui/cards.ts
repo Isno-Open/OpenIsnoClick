@@ -11,7 +11,8 @@ const known = drivers as Catalog;
 const short = (c: Card): string => c.name.replace(/ Click$/, '');
 const number = (v: number, digits: number): string => v.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-export function cards(done: ReadonlySet<string>, go: (tab: string) => void): void {
+/** Rend de quoi ouvrir une carte par son nom court ; faux si elle n'existe pas. */
+export function cards(done: ReadonlySet<string>, go: (slug: string) => void): (slug: string) => boolean {
   const all = allCards(known, done);
   let sort: Sort | typeof READY | '' = '', shown = PAGE;
 
@@ -24,11 +25,11 @@ export function cards(done: ReadonlySet<string>, go: (tab: string) => void): voi
     $('count').textContent = hit.length ? `${number(hit.length, 0)} carte${hit.length > 1 ? 's' : ''} sur ${number(all.length, 0)}` : 'Aucune carte ne correspond. Essayez sa référence, par exemple MIKROE-3444.';
     $('more').hidden = hit.length <= shown;
     fill($('tiles'), ...hit.slice(0, shown).map((c) => { const art = el('span'); art.innerHTML = board(c.bus, '3v3', false);
-      return el('li', {}, el('button', { type: 'button', className: 'tile', k: c.mpn + c.slug, onclick: () => { show(c); go('integrer'); } }, art, el('span', {}, el('b', { textContent: short(c) }), el('small', { textContent: c.mpn }), el('span', { className: 'kind', textContent: SORT_TEXT[c.sort].one }), (c.done || c.driver) && el('span', { className: 'badge', textContent: c.done ? 'intégrée' : 'prête' })))); }));
+      return el('li', {}, el('button', { type: 'button', className: 'tile', k: c.mpn + c.slug, onclick: () => go(c.slug) }, art, el('span', {}, el('b', { textContent: short(c) }), el('small', { textContent: c.mpn }), el('span', { className: 'kind', textContent: SORT_TEXT[c.sort].one }), (c.done || c.driver) && el('span', { className: 'badge', textContent: c.done ? 'intégrée' : 'prête' })))); }));
   }
 
   /* --- Une carte --- */
-  let card: Card, measures: Measure[] = [], details: Details = { ...NEW_DETAILS }, open: number | 'chip' | 'test' | null = 0, look: 'values' | 'board' | 'file' = 'values', redial = (): void => undefined;
+  let card = all[0] as Card, measures: Measure[] = [], details: Details = { ...NEW_DETAILS }, open: number | 'chip' | 'test' | null = 0, look: 'values' | 'board' | 'file' = 'values', redial = (): void => undefined;
   const hue = (i: number): string => COLORS[i % COLORS.length] ?? 'var(--accent)', valueOf = (m: Measure): string => `${number(m.value, m.digits)} ${klass(m.cls).unit}`.trim(), peek = (m: Measure): string => `${m.fr || 'Sans nom'} · ${valueOf(m)}`;
   function show(c: Card): void {
     card = c; measures = c.driver ? measuresOf(c.driver) : []; details = { ...NEW_DETAILS }; open = 0; look = c.driver ? 'values' : 'board';
@@ -85,6 +86,6 @@ export function cards(done: ReadonlySet<string>, go: (tab: string) => void): voi
   $('q').addEventListener('input', () => { shown = PAGE; list(); });
   $('more').addEventListener('click', () => { const next = shown; shown += PAGE; list(); $('tiles').querySelectorAll<HTMLElement>('.tile')[next]?.focus(); });
   filters(); list();
-  show(all.find((c) => c.driver && /^Temp Hum/.test(c.name)) ?? all.find((c) => c.driver) ?? (all[0] as Card));
-  $('t-sub').textContent = `Un exemple. Choisissez la vôtre dans « Les cartes ». ${$('t-sub').textContent}`;
+  let now: Card | undefined;   /* revenir à la même carte garde ce qu'on y a écrit */
+  return (slug) => { const c = all.find((x) => x.slug === slug); if (c && c !== now) show(now = c); return Boolean(c); };
 }

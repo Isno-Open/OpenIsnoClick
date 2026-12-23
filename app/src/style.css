@@ -7,11 +7,13 @@
 .click-app section.hero { display: block; padding-top: 1.2rem; }
 .click-app section { gap: 1.1rem; }
 .click-app h2 { font-family: var(--font-serif); font-size: 1.5rem; line-height: 1.25; margin: 1.2rem 0 0; } .click-app h3 { font-family: var(--font-serif); font-size: 1.12rem; margin: 0; }
-.click-app .hero h1 { font-family: var(--font-serif); font-weight: 600; font-size: clamp(1.8rem, 5vw, 2.3rem); letter-spacing: -.01em; }
 .click-app .beta { justify-self: center; width: fit-content; margin: 1rem auto 0; font-size: .82rem; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 10px; padding: 5px 16px; text-align: center; }
 .click-app .sub { color: var(--text-soft); max-width: 40rem; margin: 0; } .click-app .hint { color: var(--muted); font-size: .87rem; margin: 0; } .click-app .todo { color: var(--warn); }
-.click-app .nav { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; border-bottom: 1px solid var(--border); }
-.click-app .nav a { padding: .55rem 0; margin-bottom: -1px; text-decoration: none; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; } .click-app .nav a:hover { color: var(--accent); } .click-app .nav a[aria-current] { border-color: var(--accent); color: var(--text); }
+.click-app .back { justify-self: start; display: inline-block; padding: .4rem 0; font-size: .92rem; }
+.click-app h1 { font-family: var(--font-serif); font-weight: 600; font-size: clamp(1.8rem, 5vw, 2.3rem); line-height: 1.2; letter-spacing: -.01em; margin: 0; } .click-app .hero .tagline { margin-top: .8rem; max-width: 40rem; }
+.click-app .supported, .click-app .doors { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); } .click-app .supported li::before { content: none; }
+.click-app .supported .panel { grid-template-columns: 84px minmax(0, 1fr); gap: 18px; } .click-app .supported .panel > div { display: grid; gap: 8px; justify-items: start; min-width: 0; } .click-app .supported small { font: 400 .8rem var(--font-mono); color: var(--muted); } .click-app .supported p, .click-app .doors p { margin: 0; color: var(--text-soft); } .click-app .supported .state { flex: none; font-size: .87rem; } .click-app .supported .state.good { color: var(--ok); }
+.click-app .doors .panel { color: var(--text); text-decoration: none; justify-items: start; grid-template-rows: auto 1fr auto; } .click-app .doors .panel:hover { border-color: var(--accent); }
 .click-app .layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; } @media (min-width: 860px) { .click-app .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } }
 .click-app .stage, .click-app .panel, .click-app .item { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; min-width: 0; } .click-app .stage { display: grid; gap: 12px; padding: 16px; justify-items: center; } .click-app .panel { padding: 16px; margin: 0; }
 .click-app .chips, .click-app .seg { display: flex; flex-wrap: wrap; gap: 6px; } .click-app .seg { width: 100%; } .click-app .seg .chip { flex: 1 1 0; justify-content: center; }
