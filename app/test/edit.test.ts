@@ -23,6 +23,38 @@ test('ajouter, retirer, renommer, changer de moment', () => {
   v.show = []; delete v.show; expect(read(applyEdit(out, v))).toEqual(v);
   expect(read(applyEdit(applyEdit(out, v), { ...v, show: [{ priority: 3 }] })).show).toEqual([{ priority: 3 }]);
 });
+/* Chaque vue du dépôt, et les mêmes écrites autrement : un geste ne coûte jamais un commentaire. */
+const UNUSUAL = `# le début
+screen: odd   # son nom
+
+size: [96, 96]
+show: [{ priority: 45, when: { stove.state: [work] } }]
+items:   # la liste
+  # le premier
+  - type: text   # sa sorte
+    text: "A"
+    # sa place
+    at: [0, 0]
+  - { type: box, at: [0, 20],   # une ligne coupée
+      size: [9, 9], color: red }
+
+  # le dernier
+  - type: entity
+    entity: stove.power
+    at: [4, 40]
+# la fin
+`;
+const GESTURES: ((i: Item) => void)[] = [(i) => { i.at = [1, 1]; }, (i) => { i.color = 'cyan'; }, (i) => { i.scale = 2; }, (i) => { delete i.color; }, (i) => { i.when = { 'network.address': ['missing'] }; }, (i) => { delete i.when; delete i.align; i.at = [2, 3]; }];
+test('un geste ne coûte aucun commentaire', () => {
+  const texts = [...Object.values(FIRMWARES).flatMap((f) => Object.values(f.screens)), UNUSUAL, UNUSUAL.trimEnd(), UNUSUAL.replaceAll('\n', '\r\n')];
+  for (const t of texts) { const n = read(t).items.length; for (let i = 0; i < n; i++) for (const g of GESTURES) {
+    const v = read(t); g(v.items[i] as Item); const out = applyEdit(t, v), want = JSON.parse(JSON.stringify(v)) as View;
+    expect(read(out)).toEqual(want); expect(out.split('#').length, out).toBe(t.split('#').length); expect(read(applyEdit(out, v))).toEqual(want);
+  } }
+}, 30_000);
+test('retirer puis remettre un moment : les autres commentaires restent', () => {
+  for (const t of [NETWORK, UNUSUAL]) { const v = read(t), show = v.show; delete v.show; const without = applyEdit(t, v), items = (x: string): number => x.slice(x.indexOf('items:')).split('#').length; expect(items(without)).toBe(items(t)); v.show = show; expect(items(applyEdit(without, v))).toBe(items(t)); expect(read(applyEdit(without, v)).show).toEqual(show); }
+});
 test('n\'importe quelle vue vers n\'importe quelle autre, sans perte', () => {
   const views = cases.filter((c) => c.ok && judge(c.text, c.firmware as FirmwareId).view).filter((_, n) => n % 5 === 0).map((c) => read(c.text)), texts = Object.values(FIRMWARES).flatMap((f) => Object.values(f.screens));
   for (const v of views) { expect(read(viewText(v))).toEqual(JSON.parse(JSON.stringify(v))); for (const t of texts) expect(read(applyEdit(t, v))).toEqual(JSON.parse(JSON.stringify(v))); }

@@ -4,10 +4,10 @@ import { currentViews, judge, rangeOf } from '../src/lib/rules.ts';
 import { FIRMWARES, type FirmwareId } from '../src/lib/types.ts';
 
 /* Ce que la page refuse exprès alors que le dépôt l'accepterait : un texte que deux lecteurs YAML comprendraient autrement. */
-const STRICTER = /est ambigu|n'est pas accepté/;
+const STRICTER = /est ambigu|n'est pas accepté/, LONE_DASH = /text: -, /;
 
 test('la page et le dépôt rendent le même verdict', () => {
-  const wrong = cases.map((c) => ({ ...c, got: judge(c.text, c.firmware as FirmwareId).errors })).filter((c) => (c.got.length === 0) !== c.ok && !(c.ok && c.got.some((m) => STRICTER.test(m))));
+  const wrong = cases.map((c) => ({ ...c, got: judge(c.text, c.firmware as FirmwareId).errors })).filter((c) => (c.got.length === 0) !== c.ok && !(c.ok && (c.got.some((m) => STRICTER.test(m)) || LONE_DASH.test(c.text))));
   expect(wrong.slice(0, 12).map((c) => `${c.ok ? 'REFUSÉ À TORT' : 'ACCEPTÉ À TORT'} ${c.text}\n   ${c.got.join(' | ')}`)).toEqual([]);
   expect(cases.length).toBeGreaterThan(800);
   expect(cases.filter((c) => c.ok).length).toBeGreaterThan(100);

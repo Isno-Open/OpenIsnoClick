@@ -11,7 +11,12 @@ const TEXT_FOR_BOTH = /^(-?\d+(\.\d+)?\.\.-?\d+(\.\d+)?|\d+(\.\d+){2,})$/;
 
 export interface Parsed { value: Json; doc: Document.Parsed }
 
+/** Dans une ligne à accolades ou crochets, PyYAML refuse ce que notre lecteur accepte. */
+const BAD_IN_FLOW = /\?|^:|:(?=[,[\]{}]|$)/;
+
 export function parseYaml(text: string): Parsed {
+  if (text.includes('\t')) throw new Error('une tabulation : remplacez-la par des espaces');
+  if (/^(---|\.\.\.|%)/m.test(text)) throw new Error('un seul document, sans « --- »');
   const doc = parseDocument(text, { version: '1.2', schema: 'core', uniqueKeys: true });
   if (doc.errors[0]) throw new Error(explain(doc.errors[0]));
   let odd = '';
@@ -20,9 +25,10 @@ export function parseYaml(text: string): Parsed {
       if (isAlias(node)) odd ||= 'un renvoi « * » n\'est pas accepté ici';
       if (node.tag && isScalar(node) && node.source !== undefined && /^!/.test(node.tag)) odd ||= `« ${node.tag} » n'est pas accepté`;
     },
-    Scalar(_, node) {
+    Scalar(_, node, path) {
       if (node.type !== 'PLAIN' || node.source === undefined) return;
       const s = node.source;
+      if (/^%/.test(s) || (path.some((p) => (isMap(p) || isSeq(p)) && p.flow) && BAD_IN_FLOW.test(s))) odd ||= `mettez « ${s} » entre guillemets`;
       if (typeof node.value === 'number' ? !PLAIN_NUMBER.test(s) : typeof node.value === 'string' && ODD.test(s) && !TEXT_FOR_BOTH.test(s)) odd ||= `« ${s} » est ambigu : mettez-le entre guillemets`;
       if (typeof node.value === 'boolean' && s !== 'true' && s !== 'false') odd ||= `« ${s} » est ambigu : mettez-le entre guillemets`;
     },

@@ -42,10 +42,10 @@ export function validate(value: Json, schema: Dict, root: Dict = schema, where =
     if (key === '$ref') { const [target, from] = resolve(String(rule), root); errors.push(...validate(value, target, from, where)); }
     else if (key === 'type') { if (!hasType(value, rule)) return [`${where} : ${String(rule)} attendu`]; }
     else if (key === 'enum') { if (!(rule as Json[]).includes(value)) errors.push(`${where} : « ${String(value)} » n'est pas dans ${(rule as Json[]).join(', ')}`); }
-    else if (key === 'required') { if (isDict(value)) for (const k of rule as string[]) if (!(k in value)) errors.push(`${where} : champ « ${k} » absent`); }
+    else if (key === 'required') { if (isDict(value)) for (const k of rule as string[]) if (!Object.hasOwn(value, k)) errors.push(`${where} : champ « ${k} » absent`); }
     else if (key === 'additionalProperties') {
       if (isDict(value)) for (const k of Object.keys(value)) {
-        if (k in ((schema.properties as Dict | undefined) ?? {})) continue;
+        if (Object.hasOwn((schema.properties as Dict | undefined) ?? {}, k)) continue;
         if (rule === false) errors.push(`${where} : champ inconnu « ${k} »`); else errors.push(...validate(value[k] as Json, rule as Dict, root, `${where}.${k}`));
       }
     }
@@ -59,7 +59,7 @@ export function validate(value: Json, schema: Dict, root: Dict = schema, where =
     else if (key === 'maximum') { if (isNumber(value) && Number(value) > Number(rule)) errors.push(`${where} : ${String(value)} hors borne (maximum ${rule})`); }
     else throw new Error(`mot-clé non contrôlé dans le schéma : ${key}`);
   }
-  if (isDict(value) && isDict(schema.properties)) for (const [k, sub] of Object.entries(schema.properties)) if (k in value) errors.push(...validate(value[k] as Json, sub as Dict, root, `${where}.${k}`));
+  if (isDict(value) && isDict(schema.properties)) for (const [k, sub] of Object.entries(schema.properties)) if (Object.hasOwn(value, k)) errors.push(...validate(value[k] as Json, sub as Dict, root, `${where}.${k}`));
   return errors;
 }
 export const screenErrorsOf = (value: Json): string[] => validate(value, screenSchema as Dict);

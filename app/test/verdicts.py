@@ -25,6 +25,10 @@ TYPED = ["screen: a\nsize: [96, 96]\nitems: [", "items: []", "", "- a", "screen:
          "# un mot\nscreen: a\nsize: [96, 96]\nshow:\n  - { priority: 5, when: { %E: [missing] } }\nitems:\n  # un autre\n  - { type: text, text: \"on\", at: [0, 0] }\n"]
 
 
+RAW = ["OUVERT ?", "?", "? a", ":a", "a:", "a:b", "a: b", "a #b", "a# b", "%x", "@x", "`x", "!x", "&x", "*x", "a,b", "a]b", "a}b", "[a", "- a", "-a", "-", "É", "a\tb", "|x", ">x", "> 3", "'x", "x'", "'x'", "\"x", "\"x\"", "a:,b",
+       "~", "=", "<<", "1e3", "1.5e3", "0x1F", "1:30", "1_0", ".5", "5.", "+1", "0o7", "08", "1.2.3", "2026-12-23", "true", "True", "yes", "null", "Null", "---", "...", "a  b", "€", "a\\nb", ".inf", "-.inf", ".nan"]
+
+
 def verdict(folder, voc, files, name, text):
     """Vrai si le dépôt accepterait ce fichier parmi les vues du firmware."""
     with tempfile.TemporaryDirectory() as d:
@@ -78,6 +82,12 @@ def main():
             candidates = views + fresh + [change(rng.choice(views + fresh[:6]), rng) for _ in range(420)]
             texts = [(v.get("screen"), json.dumps(v, ensure_ascii=False)) for v in candidates if isinstance(v, dict)]
             texts += [("a", t.replace("%E", kit["firmwares"][folder.name]["entities"][0]["name"])) for t in TYPED]
+            when = "show: [{ priority: 5, when: { %s: [missing] } }]" % kit["firmwares"][folder.name]["entities"][0]["name"]
+            for raw in RAW:   # tapé sans guillemets, sur une ligne puis en bloc
+                texts += [("a", "screen: a\nsize: [96, 96]\n%s\nitems:\n  - { type: text, text: %s, at: [0, 0] }\n" % (when, raw)),
+                          ("a", "screen: a\nsize: [96, 96]\n%s\nitems:\n  - type: text\n    text: %s\n    at: [0, 0]\n" % (when, raw))]
+            for key in ("constructor", "toString", "__proto__", "hasOwnProperty"):
+                texts += [("a", "screen: a\nsize: [96, 96]\n%s: 1\n%s\nitems: [{ type: text, text: A, at: [0, 0] }]\n" % (key, when)), ("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: text, text: A, at: [0, 0], %s: 1 }]\n" % (when, key))]
             for name, text in texts:
                 good = isinstance(name, str) and name and "/" not in name and name != "display"
                 cases.append({"firmware": folder.name, "text": text, "ok": bool(good) and verdict(folder, voc, files, name, text)})

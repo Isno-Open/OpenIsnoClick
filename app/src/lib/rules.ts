@@ -92,7 +92,8 @@ export function viewErrors(view: View, entities: Entity[]): string[] {
       if (i.type === ITEM.graph && h > GRAPH_H_MAX) bad(`${GRAPH_H_MAX} points de haut au plus`);
       if (i.type === ITEM.graph && w && columnMs(i) < TICK_MS) bad('« span_s » est trop court');
     }
-    if (i.range && Math.fround(Number(i.range[0])) >= Math.fround(Number(i.range[1]))) bad('l\'échelle va du plus petit au plus grand');
+    if (i.range?.some((v) => Math.abs(Number(v)) >= FLOAT_MAX)) bad('un nombre trop grand dans l\'échelle');
+    else if (i.range && Math.fround(Number(i.range[0])) >= Math.fround(Number(i.range[1]))) bad('l\'échelle va du plus petit au plus grand');
     for (const c of [...(i.color !== undefined ? [i.color] : []), ...Object.values(i.color_if ?? {})]) if (!own(COLORS, c)) bad(`couleur inconnue « ${c} »`);
     if (i.icon !== undefined && !own(ICONS, i.icon)) bad(`icône inconnue « ${i.icon} »`);
     if (NUMERIC.has(i.type)) {
@@ -154,5 +155,5 @@ export function judge(text: string, fw: FirmwareId): { view: View | null; errors
 }
 /** « (racine).items[2].at[0] : integer attendu » devient lisible. */
 function friendly(m: string): string {
-  return m.replace(/^\(racine\)\.?/, '').replace(/^items\[(\d+)\]\.?/, (_, n: string) => `élément ${Number(n) + 1}, `).replace(/^show\[(\d+)\]\.?/, (_, n: string) => `moment ${Number(n) + 1}, `).replace('integer attendu', 'un nombre entier est attendu').replace('string attendu', 'un texte est attendu').replace('array attendu', 'une liste entre crochets est attendue').replace('object attendu', 'des champs sont attendus').replace(/^ : /, '');
+  return m.replace(/^\(racine\)\.?/, '').replace(/^items\[(\d+)\]\.?/, (_, n: string) => `élément ${Number(n) + 1}, `).replace(/^show\[(\d+)\]\.?/, (_, n: string) => `moment ${Number(n) + 1}, `).replace('integer attendu', 'un nombre entier est attendu').replace('string attendu', 'un texte est attendu').replace('array attendu', 'une liste entre crochets est attendue').replace('object attendu', 'des champs sont attendus').replace(/^ : /, '').replace(/^screen : .*/, 'le nom : des minuscules, des chiffres et des tirets');
 }
