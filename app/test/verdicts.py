@@ -91,6 +91,7 @@ def main():
                 texts.append(("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: bar, entity: %s, at: [0, 0], size: [9, 9], range: [%s] }]\n" % (when, level, "0, " + high if high[0] != "-" else high + ", 0")))
             for size in ("!x [96, 96]", "!!seq [96, 96]", "&a [96, 96]", "[&a 96, &a 96]", "[96, 96] # \x07"):
                 texts.append(("a", "screen: a\nsize: %s\n%s\nitems: [{ type: text, text: A, at: [0, 0] }]\n" % (size, when)))
+            texts.append(("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type # a:b\n : text, text: A, at: [0, 0] }]\n" % when))
             texts += [("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type\n : text, text: A, at: [0, 0] }]\n" % when), ("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type:\n text, text: A, at: [0, 0] }]\n" % when)]
             for key in ("constructor", "toString", "__proto__", "hasOwnProperty"):
                 texts += [("a", "screen: a\nsize: [96, 96]\n%s: 1\n%s\nitems: [{ type: text, text: A, at: [0, 0] }]\n" % (key, when)), ("a", "screen: a\nsize: [96, 96]\n%s\nitems: [{ type: text, text: A, at: [0, 0], %s: 1 }]\n" % (when, key))]

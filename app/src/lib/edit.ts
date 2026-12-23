@@ -62,7 +62,7 @@ function anchors(have: Json[], want: Json[]): [number, number][] {
 function editList(text: string, seq: YAMLSeq, have: Json[], want: Json[]): string {
   if (!seq.items.length || (seq.flow && have.length !== want.length)) return replace(text, span(text, seq), flow(want));
   const stops: [number, number][] = [...anchors(have, want), [have.length, want.length]];
-  const dash = text.lastIndexOf('-', span(text, seq.items[0])[0]), indent = seq.flow ? '' : text.slice(startOfLine(text, dash), dash);
+  const dash = dashOf(text, span(text, seq.items[0])[0]), indent = seq.flow ? '' : text.slice(startOfLine(text, dash), dash);
   let out = text;
   /* De la fin vers le début : les positions d'avant restent justes. */
   for (let n = stops.length - 1; n >= 0; n--) {
@@ -93,7 +93,14 @@ function editItem(now: string, text: string, node: unknown, have: Json, want: Js
   return first > 0 ? replace(out, [start, span(text, pairs[first]?.key)[0]], '') : out;
 }
 /** Le tiret d'un élément : il peut être seul sur la ligne d'avant. */
-function dashOf(t: string, at: number): number { const d = t.lastIndexOf('-', at - 1); return d >= 0 && /^-(\s|#.*\n)*$/.test(t.slice(d, at)) ? d : at; }
+function dashOf(t: string, at: number): number {
+  /* On remonte ligne par ligne : un tiret écrit dans un commentaire n'en est pas un. */
+  for (let from = startOfLine(t, at), to = at; ; to = from, from = startOfLine(t, from - 1)) {
+    const line = t.slice(from, to), dash = /^\s*-(?=\s|$)/.exec(line);
+    if (dash) return from + dash[0].length - 1;
+    if (from === 0 || line.replace(/#.*/, '').trim()) return at;
+  }
+}
 /** Le début d'un élément, avec les commentaires écrits juste au-dessus. */
 function blockStart(t: string, at: number): number {
   let from = startOfLine(t, at);

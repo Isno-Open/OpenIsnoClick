@@ -28,7 +28,7 @@ export function parseYaml(text: string): Parsed {
   visit(doc, (_, node) => {
     if (isAlias(node) || (isNode(node) && 'anchor' in node && node.anchor)) odd ||= 'les renvois « & » et « * » ne sont pas acceptés ici';
     else if (isNode(node) && node.tag) odd ||= 'mettez entre guillemets ce qui commence par « ! »';
-    if (isMap(node)) for (const p of node.items) { const a = isNode(p.key) ? p.key.range?.[1] : undefined, b = isNode(p.value) ? p.value.range?.[0] : undefined; if (a !== undefined && b !== undefined && /^[^:]*\n/.test(text.slice(a, b))) odd ||= 'le « : » doit être sur la même ligne que le nom du champ'; }
+    if (isMap(node)) for (const p of node.items) { const a = isNode(p.key) ? p.key.range?.[1] : undefined, b = isNode(p.value) ? p.value.range?.[0] : undefined; if (a !== undefined && b !== undefined && /^[^:]*\n/.test(text.slice(a, b).replace(/#.*/g, ''))) odd ||= 'le « : » doit être sur la même ligne que le nom du champ'; }
   });
   visit(doc, {
     Scalar(_, node, path) {
