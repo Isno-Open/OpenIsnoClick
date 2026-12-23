@@ -99,14 +99,16 @@ static void on_value(const oic_click_t *c, const oic_entity_t *e, float v) { (vo
 static uint32_t s_spi_bits;
 esp_err_t __wrap_spi_device_transmit(spi_device_handle_t h, spi_transaction_t *t) { (void)h; s_spi_bits += t->length; return ESP_OK; }
 
-/* Un écran, du téléchargement à la dalle : la première Click qui en a un. */
+/* Un écran, du téléchargement à la dalle : la première Click qui en a un. Le « firmware » d'ici porte le nom d'un vrai
+ * (entities.yaml de l'émulateur), dont les vues sont dans le pilote. */
 static float s_opening = 100;
-static bool room(const char *entity, oic_value_t *out, void *ctx) {
-    (void)ctx;
-    out->number = strcmp(entity, "room.opening") == 0 ? s_opening : 0;
-    return true;
+static bool value(const char *entity, oic_value_t *out) {
+    if (strcmp(entity, "order.opening") == 0) { out->number = s_opening; return true; }
+    if (strcmp(entity, "order.move") == 0) { out->number = 1; return true; }          /* opening */
+    if (strcmp(entity, "network.state") == 0) { out->number = 2; return true; }       /* connected */
+    if (strcmp(entity, "order.shutter") == 0) { strcpy(out->text, "Salon"); return true; }
+    return false;
 }
-static const char *pick(uint8_t *brightness, void *ctx) { (void)ctx; *brightness = 100; return OIC_SCREENS[0].name; }
 static int lit(void) {
     uint16_t w = 0, h = 0;
     int n = 0;
@@ -116,26 +118,25 @@ static int lit(void) {
     return n;
 }
 static void screens(void) {
-    static const oic_display_t DISPLAY = { .source = room, .pick = pick };
-    static const oic_host_calls_t CALLS = { .get = fake_get, .on_value = on_value, .display = &DISPLAY }, BLIND = { .get = fake_get, .on_value = on_value };
+    static const oic_host_calls_t CALLS = { .get = fake_get, .on_value = on_value, .value = value }, BLIND = { .get = fake_get, .on_value = on_value };
     const char *id = NULL;
     for (int i = 0; i < COUNT && !id; i++) if (s_screen[i]) id = CLICKS[i].id;
     if (!id) return;
-    CHECK(oic_start(id, &BLIND) == ESP_OK, "un firmware sans écran à montrer");
+    CHECK(oic_start(id, &BLIND) == ESP_OK, "un firmware qui ne donne pas ses valeurs");
     vTaskDelay(pdMS_TO_TICKS(1500));
     CHECK(oic_state() == OIC_STATE_MISSING && !lit(), "ne prend pas une Click à écran");
-    CHECK(oic_start(id, &CALLS) == ESP_OK, "un firmware qui en a");
-    vTaskDelay(pdMS_TO_TICKS(6000));
+    CHECK(oic_start(id, &CALLS) == ESP_OK, "un firmware qui les donne");
+    for (int i = 0; i < 60 && oic_state() != OIC_STATE_RUNNING; i++) vTaskDelay(pdMS_TO_TICKS(500));   /* l'émulateur écrit lentement */
+    vTaskDelay(pdMS_TO_TICKS(1500));
     const int open = lit();
     CHECK(oic_state() == OIC_STATE_RUNNING && open > 0, "télécharge le pilote et dessine");
     CHECK(s_spi_bits >= 96 * 96 * 16, "l'image part vers la dalle");
     s_spi_bits = 0;
     vTaskDelay(pdMS_TO_TICKS(1500));
     CHECK(s_spi_bits == 0, "rien ne part tant que rien ne change");
-    s_opening = 5;   /* « 100 % » devient « 5 % » */
-    oic_refresh();
-    vTaskDelay(pdMS_TO_TICKS(400));
-    CHECK(lit() > 0 && lit() != open && s_spi_bits > 0 && s_spi_bits < 96 * 96 * 16, "redessine dès que ça change");
+    s_opening = 5;
+    vTaskDelay(pdMS_TO_TICKS(1200));
+    CHECK(lit() > 0 && lit() != open && s_spi_bits > 0 && s_spi_bits < 96 * 96 * 16, "le volet bouge : seules ses bandes repartent");
     oic_stop();
     CHECK(!lit(), "arrêtée, elle ne montre plus rien");
 }

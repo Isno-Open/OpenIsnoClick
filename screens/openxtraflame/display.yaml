@@ -1,0 +1,19 @@
+# Ce qu'un écran montre d'OpenXtraflame, et quand. Format : README.md, « Écrans ».
+firmware: openxtraflame
+source:   # ses entités, à une version exacte
+  repo: Isno-Open/OpenXtraflame
+  commit: 39c84f23b9e95468efef475e8f6743e2cf9360d2
+  entities: entities.yaml
+  board: boards/isno-super.json
+turns:
+  # L'adresse à taper dans un navigateur, puis le poêle.
+  - { screen: network, when: { network.address: [missing] }, changed: [network.address], for_s: 15 }
+  - { screen: stove }
+sleep:
+  wake: [stove.online, stove.state, stove.power, stove.setpoint, network.address]
+  bright_s: 60
+  dim: 20
+  off_s: 600
+  # Une alarme reste vive ; un poêle qui chauffe reste lisible ; éteint ou en veille, la dalle s'éteint aussi.
+  bright: { stove.alarm.active: [on] }
+  lit: { stove.state: [starting, loading_pellets, ignition, work, brazier_cleaning, final_cleaning, alarm, memory_alarm] }

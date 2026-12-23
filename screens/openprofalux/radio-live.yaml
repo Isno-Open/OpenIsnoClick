@@ -1,0 +1,21 @@
+# Ce que chaque radio entend, et la dernière trame reçue.
+screen: radio-live
+size: [96, 96]
+items:
+  - { type: text, text: ISNO, at: [0, 0] }
+  - { type: text, text: RADIO LIVE, at: [96, 0], align: right, color: grey }
+  - { type: box, at: [0, 10], size: [96, 1], color: dark }
+  - { type: text, text: "433", at: [0, 16], color: orange }
+  - { type: entity, entity: radio.433.rssi, at: [96, 16], align: right, color: grey, format: "%.0f dBm", empty: SANS ECOUTE }
+  - { type: graph, entity: radio.433.rssi, at: [0, 25], size: [96, 20], range: [-110, -30], color: orange }
+  - { type: text, text: "868", at: [0, 48], color: cyan }
+  - { type: entity, entity: radio.868.rssi, at: [96, 48], align: right, color: grey, format: "%.0f dBm", empty: SANS ECOUTE }
+  - { type: graph, entity: radio.868.rssi, at: [0, 57], size: [96, 18], range: [-110, -30], color: cyan }
+  - { type: box, at: [0, 78], size: [96, 18], color: dark }
+  - { type: entity, entity: rx.last.band, at: [0, 80], empty: AUCUNE TRAME }
+  # Une télécommande connue dit son volet ; une inconnue, son protocole et le code du bouton.
+  - { type: entity, entity: rx.last.shutter, at: [24, 80], empty: " " }
+  - { type: entity, entity: rx.last.protocol, at: [24, 80], when: { rx.last.shutter: [missing] }, empty: " ", words: { none: INCONNU, keeloq: KEELOQ, somfy_rts: SOMFY RTS, came_top432: CAME } }
+  - { type: entity, entity: rx.last.action, at: [0, 88], width: 50, when: { rx.last.action: [open, close, stop, position] }, words: { open: MONTEE, close: DESCENTE, stop: STOP, position: POSITION } }
+  - { type: entity, entity: rx.last.button, at: [0, 88], width: 50, when: { rx.last.action: [none] }, format: "BTN %.0f", empty: " " }
+  - { type: entity, entity: rx.last.rssi, at: [96, 88], align: right, format: "%.0fdBm", empty: " " }

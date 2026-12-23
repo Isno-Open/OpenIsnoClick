@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Montre un écran YAML sans boîtier : le moteur du firmware (oic_view.c), compilé ici, le dessine dans un PNG.
+"""Montre un écran YAML sans boîtier : le moteur du pilote (plugin/display), compilé ici, le dessine dans un PNG.
 
     python3 tools/preview_screen.py <sortie.png> <entities.yaml> <carte.json> <valeurs.yaml> <ecran.yaml> [--zoom 6]
 
@@ -21,8 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_click as g  # noqa: E402
 import gen_screen as s  # noqa: E402
 
-SRC = g.ROOT / "openisnoclick" / "src"
-TEXT_MAX = 64      # OIC_VIEW_TEXT_MAX
+SRC = g.ROOT / "plugin" / "display"
+TEXT_MAX = 64      # OIC_VALUE_TEXT_MAX
 TICK_MS = 500      # OIC_VIEW_TICK_MS
 
 
@@ -34,8 +34,8 @@ class Screen(c.Structure):
     _fields_ = [("name", c.c_char_p), ("width", c.c_uint16), ("height", c.c_uint16), ("widgets", c.c_void_p), ("count", c.c_size_t)]
 
 
-CC = (os.environ.get("CC", "cc"), "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-fPIC", "-I", str(g.ROOT / "openisnoclick" / "include"), "-I", str(g.ROOT / "plugin"), "-I", str(SRC))
-SOURCE = c.CFUNCTYPE(c.c_bool, c.c_char_p, c.POINTER(Value), c.c_void_p)
+CC = (os.environ.get("CC", "cc"), "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-fPIC", "-I", str(g.ROOT / "plugin"), "-I", str(SRC))
+SOURCE = c.CFUNCTYPE(c.c_bool, c.c_char_p, c.POINTER(Value))
 
 
 @functools.lru_cache
@@ -43,7 +43,7 @@ def engine_objects(source, flags):
     """Le moteur compilé, une fois par programme : seuls les écrans changent d'un appel à l'autre."""
     d = tempfile.TemporaryDirectory()
     objects = []
-    for path in (Path(source) / "oic_view.c", SRC / "oic_font.c"):
+    for path in (Path(source) / "oic_view.c", SRC / "oic_font.c", g.ROOT / "test" / "memory.c"):
         objects.append(str(Path(d.name) / (path.stem + ".o")))
         subprocess.run([*CC, *flags, "-c", str(path), "-o", objects[-1]], check=True)
     return d, objects
@@ -55,12 +55,12 @@ class Engine:
     def __init__(self, screens, entities, voc, source=SRC, flags=("-O1",)):
         self.entities = {e["name"]: e for e in entities}
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "screens.c").write_text(s.generate(screens, entities, voc), encoding="utf-8")
+            (Path(d) / "screens.c").write_text('#include "oic_view.h"\n' + s.generate(screens, entities, voc), encoding="utf-8")
             lib = Path(d) / "view.so"
-            subprocess.run([*CC, *flags, "-shared", str(Path(d) / "screens.c"), *engine_objects(source, flags)[1], "-lm", "-o", str(lib)], check=True)
+            subprocess.run([*CC, *flags, "-shared", str(Path(d) / "screens.c"), *engine_objects(source, flags)[1], "-o", str(lib)], check=True)
             self.lib = c.CDLL(str(lib))
         self.lib.oic_view_new.restype = c.c_void_p
-        self.screens = {x.name.decode(): x for x in (Screen * len(screens)).in_dll(self.lib, "OIC_SCREENS")}
+        self.screens = {x.name.decode(): x for x in (Screen * len(screens)).in_dll(self.lib, "SCREENS")}
 
     def view(self, name):
         return View(self, self.screens[name])
@@ -72,20 +72,17 @@ class View:
         self.ptr = c.c_void_p(engine.lib.oic_view_new(c.byref(screen)))
 
     def update(self, values, now_ms):
-        def source(name, out, _ctx):
+        def source(name, out):
             name = name.decode()
             value = values.get(name)
             if value is None:
                 return False
-            words = s.ranks(self.engine.entities[name])
-            if words and isinstance(value, str):
-                value = words.index(value)
             if isinstance(value, str):
                 out.contents.text = value.encode()[:TEXT_MAX - 1]
             else:
                 out.contents.number = value
             return True
-        self.engine.lib.oic_view_update(self.ptr, SOURCE(source), None, c.c_uint32(now_ms))
+        self.engine.lib.oic_view_update(self.ptr, SOURCE(source), c.c_uint32(now_ms))
 
     def render(self, rows=8):
         """L'image entière, assemblée de bandes de `rows` rangées : une liste de rangées de couleurs RGB565."""
@@ -133,7 +130,7 @@ def value_errors(values, entities):
         if name not in known:
             errors.append("entité inconnue « %s »" % name)
             continue
-        words, text = s.ranks(known[name]), known[name]["kind"] in (g.KIND_TEXT, g.KIND_TIMESTAMP)
+        words, text = s.words_of(known[name]), known[name]["kind"] in (g.KIND_TEXT, g.KIND_TIMESTAMP)
         for v in given if isinstance(given, list) else [given]:
             fits = v in words if words else isinstance(v, str) if text else isinstance(v, (int, float)) and not isinstance(v, bool)
             if v is not None and not fits:

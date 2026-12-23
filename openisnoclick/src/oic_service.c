@@ -123,7 +123,7 @@ void oic_service_apply(const oic_service_host_t *host, const char *choice, bool 
     oic_stop();
     s_host = host;
     calls.get = host->get;
-    calls.display = host->display;
+    calls.value = host->value;
     portENTER_CRITICAL(&s_mux);
     s_count = 0;
     s_run = 0;
@@ -245,7 +245,7 @@ char *oic_service_status_json(void) {
 typedef struct { oic_json_t j; bool first, full; SemaphoreHandle_t done; bool ok; } catalog_t;
 static void add_offer(const oic_offer_t *o, void *ctx) {
     catalog_t *c = ctx;
-    if ((o->display && !s_host->display) || c->full) return;
+    if ((o->display && !s_host->value) || c->full) return;
     if (c->j.cap - c->j.used < sizeof(oic_offer_t) * 2) {
         char *grown = realloc(c->j.out, c->j.cap + CATALOG_STEP);
         if (!grown) { c->full = true; return; }

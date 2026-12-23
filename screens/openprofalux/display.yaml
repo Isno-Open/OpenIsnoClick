@@ -1,0 +1,20 @@
+# Ce qu'un écran montre d'OpenProfalux, et quand. Format : README.md, « Écrans ».
+firmware: openprofalux
+source:   # ses entités, à une version exacte : une vue qui en demande une autre est refusée à la construction
+  repo: Isno-Open/OpenProfalux
+  commit: c954cbdbd5e8ea876398a50926938a0fe62c6207
+  entities: entities.yaml
+  board: boards/isno-super.json
+turns:   # le premier dont la condition est vraie
+  # L'adresse à taper, tant que le boîtier n'est pas sur le réseau de la maison.
+  - { screen: network, when: { network.state: [setup, searching, fallback, missing] } }
+  # Un volet commandé, par la carte ou par sa télécommande : jusqu'à dix secondes après la fin de son mouvement.
+  - { screen: shutter, when: { order.move: [opening, closing] }, changed: [order.time], for_s: 10 }
+  - { screen: network, changed: [network.address], for_s: 10 }
+  - { screen: radio-live }
+sleep:
+  wake: [order.time, rx.last.time, network.state, network.address]
+  bright_s: 60
+  dim: 20
+  off_s: 600
+  bright: { order.move: [opening, closing] }

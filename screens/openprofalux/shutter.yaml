@@ -1,0 +1,14 @@
+# Le volet du dernier ordre : ses lames suivent sa position.
+screen: shutter
+size: [96, 96]
+items:
+  - { type: text, text: "{order.shutter}", at: [0, 0], width: 66 }
+  - { type: icon, icon: arrow-right, at: [68, 0], color: yellow, when: { order.origin: [sent] } }
+  - { type: icon, icon: arrow-left, at: [68, 0], color: magenta, when: { order.origin: [remote] } }
+  - { type: entity, entity: order.band, at: [96, 0], align: right, color: cyan, empty: " " }
+  - { type: shutter, entity: order.opening, at: [18, 16], size: [60, 64] }
+  - { type: icon, icon: arrow-up, at: [84, 44], color: green, when: { order.move: [opening] } }
+  - { type: icon, icon: arrow-down, at: [84, 44], color: green, when: { order.move: [closing] } }
+  - { type: entity, entity: order.opening, at: [48, 88], align: center, color: green, format: "%.0f%% OUVERT", empty: " " }
+  # Une centrale ou une zone n'a pas de position : l'ordre, en toutes lettres.
+  - { type: entity, entity: order.action, at: [48, 88], align: center, color: green, when: { order.opening: [missing] }, empty: " ", words: { none: " ", open: MONTEE, close: DESCENTE, stop: STOP, position: POSITION } }

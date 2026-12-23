@@ -5,4 +5,4 @@ items:
   - { type: entity, entity: room.state, at: [48, 2], align: center, words: { idle: REPOS, running: EN MARCHE } }
   - { type: gauge, entity: room.opening, at: [8, 20], size: [80, 40], range: [0, 100], color: orange, color_if: { room.alarm: red } }
   - { type: entity, entity: room.opening, at: [48, 66], align: center, scale: 2 }
-  - { type: icon, icon: warning, at: [88, 0], color: red, when: { room.alarm: on } }
+  - { type: icon, icon: warning, at: [88, 0], color: red, when: { room.alarm: [on] } }

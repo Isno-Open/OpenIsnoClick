@@ -1,6 +1,6 @@
 # OpenIsnoClick : spécification
 
-21/12/2026, mise à jour le 22/12. Les capteurs et les ordres sont codés, de la reconnaissance au téléchargement ; l'écran aussi, mais aucun firmware ne s'en sert encore. Où ce texte et le code diffèrent, le code et le README disent vrai.
+21/12/2026, mise à jour le 22/12. Les capteurs et les ordres sont codés, de la reconnaissance au téléchargement ; l'écran aussi, entièrement dans son pilote. Où ce texte et le code diffèrent, le code et le README disent vrai.
 
 ## 1. Le but
 
@@ -75,7 +75,8 @@ Fait le 22/12 : le format, le générateur et le moteur. Le mode d'emploi est da
 - **Pas de langage** : un format fixe, des `{entité}` dans les textes, deux conditions simples (`when`, `color_if`). Une condition de plus se discute ; une expression, non.
 - **Validé à la construction**, puis engendré en tables C. Rien n'est interprété à l'exécution.
 - **Notre moteur, pas LVGL** : il dessine par bandes, l'image entière n'est jamais en mémoire, et la Super n'a pas de PSRAM. Il fige d'abord les valeurs, puis dessine : toutes les bandes montrent le même instant. Pur, il tourne aussi sur PC (l'aperçu) et, plus tard, dans le navigateur.
-- **Chaque firmware fournit ses écrans**, dans son dépôt, et décide lequel montrer.
+- **Tout l'écran est dans son pilote** (décision d'Olivier, 23/12) : la puce, le moteur, les vues de chaque firmware et le choix de la vue (`screens/<firmware>/`). Un firmware n'a qu'une fonction, la valeur d'une entité. Avant, le moteur et les vues étaient dans chaque firmware, et corriger une vue demandait d'en sortir une version.
+- **Des mots, pas des rangs** : le pilote compare « opening », jamais « 1 ». Un firmware qui ajoute un état ne décale rien.
 
 ## 6. Ce qui se passe au branchement
 

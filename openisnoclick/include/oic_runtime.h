@@ -8,7 +8,7 @@
 
 #include "esp_err.h"
 #include "oic_index.h"
-#include "oic_panel.h"
+#include "oic_plugin.h"
 #include "oic_types.h"
 
 typedef enum {
@@ -41,8 +41,9 @@ typedef struct {
     void (*on_value)(const oic_click_t *click, const oic_entity_t *entity, float value);
     /* L'état ou la Click a changé. Mêmes règles. */
     void (*on_change)(void);
-    /* Les écrans du firmware. NULL : une Click à écran n'est ni proposée ni prise. */
-    const oic_display_t *display;
+    /* La valeur d'une de nos entités (entities.yaml), pour une Click à écran : enum, son rang dans `values` ; binaire, 0 ou
+     * 1. Appelée par la tâche de lecture. NULL : une Click à écran n'est ni proposée ni prise. */
+    oic_source_t value;
 } oic_host_calls_t;
 
 /* Cherche et lit la Click `id` (ou OIC_AUTO), en arrêtant la précédente. Rend tout de suite : la suite se lit dans
@@ -50,8 +51,6 @@ typedef struct {
 esp_err_t oic_start(const char *id, const oic_host_calls_t *calls);
 /* Arrête la Click, l'endort et libère le connecteur. Attend la fin de la lecture ou du téléchargement en cours. */
 void oic_stop(void);
-/* Redessine sans attendre : quelque chose vient de changer. Sans écran, ne fait rien. */
-void oic_refresh(void);
 /* Ce que montre la dalle, à libérer : width x height points RGB565 gros-boutistes. NULL : pas d'écran, ou pas de mémoire. */
 uint8_t *oic_screen_copy(uint16_t *width, uint16_t *height);
 /* Le réseau est là : une recherche en attente reprend aussitôt. */

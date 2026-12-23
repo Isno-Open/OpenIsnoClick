@@ -11,7 +11,7 @@
 #include "oic_types.h"
 
 /* À augmenter dès que oic_host_t, oic_plugin_t ou oic_image_t change : un firmware refuse un autre contrat. */
-#define OIC_PLUGIN_ABI   3u
+#define OIC_PLUGIN_ABI   4u
 #define OIC_PLUGIN_MAGIC 0x5043494Fu   /* « OICP » */
 #define OIC_CHIP_ESP32S3 9u            /* esp_chip_id_t */
 #define OIC_SIGNATURE_LEN 64           /* ECDSA P-256, r puis s, à la suite de l'image */
@@ -20,6 +20,16 @@ typedef enum { OIC_PIN_AN, OIC_PIN_RST, OIC_PIN_CS, OIC_PIN_SCK, OIC_PIN_MISO, O
                OIC_PIN_RX, OIC_PIN_TX, OIC_PIN_SCL, OIC_PIN_SDA, OIC_PIN_COUNT } oic_pin_t;
 
 /* Ce que le firmware prête au pilote. Une fonction qui rend un bool dit si l'échange a eu lieu. */
+/* La valeur d'une entité. Nombre : `number`. Enum et binaire : le mot dans `text` (« on », « off »). Texte : `text`. Date :
+ * `text`, comme elle se dit (« 14:32 »), et dans `number` un instant qui change avec elle, jamais 0. */
+#define OIC_VALUE_TEXT_MAX 64
+typedef struct { float number; char text[OIC_VALUE_TEXT_MAX]; } oic_value_t;
+/* Faux : pas de valeur en ce moment, ou entité inconnue de ce firmware. `out` arrive vide. */
+typedef bool (*oic_source_t)(const char *entity, oic_value_t *out);
+#define OIC_ON  "on"
+#define OIC_OFF "off"
+#define OIC_SHOW_MS 500
+
 typedef struct {
     uint32_t abi;
     bool (*i2c)(uint8_t address, const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_len);
@@ -30,6 +40,11 @@ typedef struct {
     bool (*pin_read)(oic_pin_t pin);
     void (*delay_us)(uint32_t us);
     bool (*pwm)(oic_pin_t pin, uint32_t hz, float duty);   /* duty de 0 à 1 ; hz 0 : arrête, broche basse */
+    /* Pour un écran : quel firmware, et la valeur de ses entités. Le firmware ne sait rien de ce qui en est montré. */
+    const char *firmware;             /* « firmware » de son entities.yaml */
+    oic_source_t value;
+    void *(*alloc)(size_t size);      /* à zéro ; NULL : plus de place */
+    void (*release)(void *memory);
 } oic_host_t;
 
 /* SENSOR : une carte à entités, qui se lisent ou se commandent. */
@@ -45,6 +60,9 @@ typedef struct {
     bool (*window)(uint16_t x, uint16_t y, uint16_t w, uint16_t h);   /* écran : la zone à remplir */
     bool (*pixels)(const uint8_t *rgb565_be, size_t len);             /* écran : ses points, ligne par ligne */
     bool (*brightness)(uint8_t percent);                              /* écran : 0 éteint la dalle */
+    /* Écran, ajoutés à la colle par plugin/display : ce que le firmware appelle, sans connaître une seule vue. */
+    bool (*show)(uint32_t now_ms);           /* relit, choisit la vue, envoie ce qui change ; toutes les OIC_SHOW_MS */
+    bool (*copy)(uint8_t *rgb565_be);        /* ce que la dalle montre : 2 x largeur x hauteur octets ; faux : rien encore */
 } oic_plugin_t;
 
 typedef const oic_plugin_t *(*oic_plugin_entry_t)(const oic_host_t *host);

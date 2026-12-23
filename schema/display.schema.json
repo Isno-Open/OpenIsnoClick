@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Ce qu'un écran montre d'un firmware, et quand : screens/<firmware>/display.yaml. Propriétaire : OpenIsnoClick. Le reste se contrôle dans tools/gen_screen.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["firmware", "source", "turns", "sleep"],
+  "properties": {
+    "firmware": { "type": "string", "pattern": "^[a-z0-9]+$" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "commit", "entities", "board"],
+      "properties": {
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "entities": { "type": "string", "pattern": "^[A-Za-z0-9_./-]+$" },
+        "board": { "type": "string", "pattern": "^[A-Za-z0-9_./-]+$" }
+      }
+    },
+    "turns": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["screen"],
+        "properties": {
+          "screen": { "type": "string" },
+          "when": { "$ref": "screen.schema.json#/$defs/rules" },
+          "changed": { "$ref": "#/$defs/entities" },
+          "for_s": { "$ref": "#/$defs/seconds" }
+        }
+      }
+    },
+    "sleep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wake", "bright_s", "dim", "off_s"],
+      "properties": {
+        "wake": { "$ref": "#/$defs/entities" },
+        "bright_s": { "$ref": "#/$defs/seconds" },
+        "off_s": { "$ref": "#/$defs/seconds" },
+        "dim": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "bright": { "$ref": "screen.schema.json#/$defs/rules" },
+        "lit": { "$ref": "screen.schema.json#/$defs/rules" }
+      }
+    }
+  },
+  "$defs": {
+    "entities": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string" } },
+    "seconds": { "type": "integer", "minimum": 1, "maximum": 86400 }
+  }
+}

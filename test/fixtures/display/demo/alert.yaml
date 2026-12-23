@@ -1,0 +1,4 @@
+screen: alert
+size: [24, 20]
+items:
+  - { type: bar, entity: room.opening, at: [0, 0], size: [24, 6], range: [0, 100] }
