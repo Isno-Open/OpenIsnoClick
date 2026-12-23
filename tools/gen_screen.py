@@ -102,6 +102,9 @@ def rule_errors(rules, known):
 def range_of(text):
     """« > 22 », « < 18 » ou « 18..22 » : les bornes, comprises, sur 32 bits comme dans le boîtier. None : autre chose."""
     over, under, between = (p.fullmatch(text) for p in RANGES)
+    found = over or under or between
+    if found and any(abs(float(x)) >= FLOAT_MAX for x in found.groups()):
+        return None   # le boîtier ne sait pas l'écrire
     if between:
         low, high = map(float, between.groups())
         return (as_float(low), as_float(high)) if low <= high else None
@@ -333,7 +336,7 @@ def display_errors(doc, screens, known):
             errors.append("%s : même priorité que %s" % (where, turns[i - 1]["screen"]))
         if "changed" in t and not t.get("for_s"):
             errors.append("%s : « changed » demande « for_s », un changement ne dure pas" % where)
-        always = not {"when", "changed"} & set(t)
+        always = not t.get("when") and not t.get("changed")   # comme oic_choose : un « when » vide ne retient rien
         if always != (i == len(turns) - 1):
             errors.append("%s : %s" % (where, "les vues suivantes ne viendraient jamais" if always else "la dernière vue est sans condition, sinon la dalle reste noire"))
     errors += ["%s : « show » manque, elle ne serait jamais montrée" % s["screen"] for s in screens if not s.get("show")]

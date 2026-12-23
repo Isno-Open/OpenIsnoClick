@@ -69,7 +69,7 @@ class Refusals(Screens):
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "empty": "RIEN"}, "demande une entité")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["idle", "stopped"]}}, "ne vaut jamais")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": ["1"]}}, "est un nombre")
-        for odd in ("> many", "22..18", ">", "1.2.3"):
+        for odd in ("> many", "22..18", ">", "1.2.3", "> 3402823466385288598117%s" % ("0" * 17), "0..1" + "0" * 39, "< -1" + "0" * 39):
             self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": [odd]}}, "est un nombre")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["> 2"]}}, "ne vaut jamais")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.nothing": ["on"]}}, "entité inconnue")
@@ -113,7 +113,7 @@ class Refusals(Screens):
                 (None, ["sleep", "wake"], ["room.nothing"], "entité inconnue"), (None, ["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"),
                 (None, ["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"), (None, ["sleep", "dim_after"], 10, "va avant"), (None, ["sleep", "off_after"], 0, "hors borne"),
                 ("alert.yaml", ["show"], None, "jamais montrée"), ("alert.yaml", turn + ["when"], {"room.alarm": ["maybe"]}, "ne vaut jamais « maybe »"),
-                ("alert.yaml", turn + ["when"], None, "ne viendraient jamais"), ("alert.yaml", turn + ["priority"], 20, "même priorité que alert"),
+                ("alert.yaml", turn + ["when"], None, "ne viendraient jamais"), ("alert.yaml", turn + ["when"], {}, "ne viendraient jamais"), ("alert.yaml", turn + ["priority"], 20, "même priorité que alert"),
                 ("rest.yaml", turn + ["when"], {"room.alarm": ["on"]}, "la dalle reste noire"), ("order.yaml", turn + ["for_s"], None, "ne dure pas"),
                 ("order.yaml", turn + ["changed"], ["room.nothing"], "entité inconnue « room.nothing »"), ("order.yaml", turn + ["priority"], 0, "hors borne")):
             self.display(path, value, (needle,), name)

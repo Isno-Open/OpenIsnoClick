@@ -50,6 +50,8 @@ mutate engine "absence prise pour une valeur" 'known && strcmp(rules[i].values[k
 mutate engine "borne haute oubliée" '&& v.number <= rules[i].ranges[k].high' ''
 mutate engine "nombre absent pris pour zéro" 'one |= known && v.number >=' 'one |= v.number >='
 mutate generator "nombre comparé à un mot" 'if not range_of(value):' 'if False:'
+mutate generator "condition vide prise pour une condition" 'not t.get("when") and not t.get("changed")' 'not {"when", "changed"} & set(t)'
+mutate generator "borne trop grande pour le boîtier" 'if found and any(' 'if False and any('
 mutate engine "accent illisible" 'c >= 0xC0 && c <= 0xFF' 'c >= 0xFF && c <= 0xFF'
 mutate generator "règles non appelées" '    errors = screen_errors(screen, entities)' '    errors = []'
 mutate generator "schéma non appelé" '    g.against_schema(screen, "screen.schema.json", path)' '    pass'
