@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import drivers from '../drivers.json' with { type: 'json' };
 import catalog from '../cards.json' with { type: 'json' };
-import { allCards, clickId, clickProblems, clickText, detailsOf, matches, measuresOf, NEW_DETAILS, retype, type Card, type Catalog, type Measure } from '../src/lib/cards.ts';
+import { allCards, clickId, clickProblems, clickText, detailsOf, matches, measuresOf, NEW_DETAILS, retype, switchesOf, type Card, type Catalog, type Measure } from '../src/lib/cards.ts';
 
 const known = drivers as Catalog, all = allCards(known, new Set(['MIKROE-3444'])), ready = all.filter((c) => c.driver), filled = { ...NEW_DETAILS, maker: 'STMicro electronics', chip: 'HTS-221' };
 /* Le vrai contrôle du dépôt, sur les fichiers que la page écrit. */
@@ -50,8 +50,14 @@ test('la puce proposée suffit : presque toutes les cartes prêtes sont accepté
   expect(text(true)).toContain('à vérifier'); expect(text(false)).not.toContain('à vérifier');
 });
 test('aucune puce sans bus n\'est proposée avec l\'adresse d\'une autre', () => {
-  for (const n of ['Hall Current 3', 'Hall Current 4', 'Hall Current 6', 'Hall Current 16', 'Diff Press', 'UVC', 'CO 2', 'Charger 3', 'One Shot']) { const c = ready.find((x) => x.name === `${n} Click`) as Card; expect(c, n).toBeDefined(); expect(detailsOf(c).chip, n).toBe(''); }
+  for (const n of ['Hall Current 3', 'Hall Current 4', 'Hall Current 6', 'Hall Current 16', 'Diff Press', 'UVC', 'CO 2', 'One Shot']) { const c = ready.find((x) => x.name === `${n} Click`) as Card; expect(c, n).toBeDefined(); expect(detailsOf(c).chip, n).toBe(''); }
 });
 test('les cartes dont le nom répond à la recherche passent devant leur sorte', () => {
   const own = all.filter((c) => matches({ search: c.own }, 'relais')).map((c) => c.name); expect(own.length).toBeGreaterThan(3); expect(own.every((n) => /relay/i.test(n)), own.join()).toBe(true);
+});
+test('chaque relais : son fichier est accepté par le dépôt, tout seul', () => {
+  const switches = all.filter((c) => c.relay); expect(switches.length).toBeGreaterThan(10); expect(switches.map((c) => c.name)).toContain('Relay 2 Click');
+  for (const c of switches) { expect(c.driver).toBeUndefined(); expect(switchesOf(c).length).toBe(c.relay?.write.length); expect(clickProblems(c, known, [], { ...detailsOf(c), maker: 'a', chip: 'b' }, switchesOf(c)), c.name).toEqual([]); }
+  expect(refused(switches.map((c) => [clickId(c), clickText(c, known, [], { ...detailsOf(c), maker: 'a', chip: 'b' }, switchesOf(c))]))).toBe('');
+  const one = switches[0] as Card, blank = switchesOf(one); blank[0]!.fr = ' '; expect(clickProblems(one, known, [], { ...detailsOf(one), maker: 'a', chip: 'b' }, blank)[0]).toContain('relais');
 });

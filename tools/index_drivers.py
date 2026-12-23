@@ -17,11 +17,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_plugin as b  # noqa: E402
 import gen_click as g  # noqa: E402
+from index_cards import Sort, sort_of  # noqa: E402
 
 REPO = "MikroElektronika/mikrosdk_click_v2"
 OUT = g.ROOT / "app" / "drivers.json"
 STRAY = re.compile(r"parle à l'adresse 0x(\w+)")
 WRONG_BUS = "parle en SPI"
+# Rendre un nombre ne suffit pas : ces fonctions règlent ou calculent, elles ne mesurent pas.
+# Un moteur ou une radio qui ne sait que se lire décevrait : il lui faut ses commandes.
+NOT_A_SENSOR = (Sort.MOTOR, Sort.RADIO)
+NOT_A_READING = re.compile(r"_(set|calc|calculate)_(?!angle)")
 
 
 def outputs(vendor, call, count):
@@ -40,7 +45,7 @@ def reads(vendor, example):
         return []
     found = []
     for name, (kind, params) in known.items():
-        if params[:1] != [prefix[0] + "_t*"] or not re.search(r"\b%s\b" % name, example):
+        if NOT_A_READING.search(name) or params[:1] != [prefix[0] + "_t*"] or not re.search(r"\b%s\b" % name, example):
             continue
         count = 1 if kind == "float" and len(params) == 1 else len(params) - 1 if set(params[1:]) == {"float*"} else 0
         if count:
@@ -56,12 +61,12 @@ def attempt(folder, work):
     vendor, about = libs[0], readme.read_text(encoding="utf-8", errors="replace")
     title, mpn = re.search(r"^# (.+)$", about, re.M), re.search(r"MIKROE-\d+", about)
     calls = reads(vendor, example.read_text(encoding="utf-8", errors="replace"))
-    if not (title and mpn and calls):
+    if not (title and mpn and calls) or sort_of(title.group(1), []) in NOT_A_SENSOR:
         return None
     names = ["m%d" % i for i in range(sum(len(c["outputs"]) for c in calls))]
     todo = iter(names)
     click = {"id": folder.name + "-click", "driver": {"read": [{"call": c["call"], "gives": [next(todo) for _ in c["outputs"]]} for c in calls]},
-             "period_s": 60, "provides": [{"name": n} for n in names]}
+             "period_s": 60, "provides": [{"name": n, "kind": g.KIND_NUMBER} for n in names]}
     here = work / folder.name
     here.mkdir()
     address = 0

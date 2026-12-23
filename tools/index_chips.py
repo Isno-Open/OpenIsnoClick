@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""La puce de chaque capteur de drivers.json, pour que l'application propose de quoi remplir au lieu d'un champ vide.
+"""La puce de chaque carte de drivers.json et de relays.json, pour que l'application propose de quoi remplir au lieu d'un champ vide.
 
     TME_TOKEN=… TME_SECRET=… python3 tools/index_chips.py [<sortie.json>]
 
@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DRIVERS, OUT = ROOT / "app" / "drivers.json", ROOT / "app" / "chips.json"
+DRIVERS, RELAYS, OUT = (ROOT / "app" / n for n in ("drivers.json", "relays.json", "chips.json"))
 API, BATCH, PAUSE_S = "https://api.tme.eu", 40, 0.3
 
 # Le début du nom d'une puce dit sa famille, et la famille son fabricant. Le plus long début qui convient gagne.
@@ -31,8 +31,10 @@ MAKERS = {
     "Bosch": ["BM280", "BME", "BMP", "BMA", "BMI"],
     "Broadcom": ["AEAT", "APDS"],
     "Honeywell": ["ABP", "FMA", "HIH", "HSC", "MPR", "SSC"],
-    "Infineon": ["CYPD", "KP", "TLE", "TLI"],
+    "CIT Relay": ["J10"],
+    "Infineon": ["BTS", "CYPD", "KP", "TLE", "TLI"],
     "Lite-On": ["LTR"],
+    "Littelfuse": ["LCA"],
     "Melexis": ["MLX"],
     "MEMSIC": ["MMC5"],
     "Microchip": ["AT30", "EMC", "MCP", "MIC", "PAC", "TC"],
@@ -40,18 +42,21 @@ MAKERS = {
     "Murata": ["SCL3", "SCR2"],
     "Nexperia": ["NEH"],
     "NXP": ["KMZ", "LM75", "MPL", "MPXV", "P3T", "PCT"],
+    "Omron": ["G6"],
     "onsemi": ["CAT", "NCT", "NIS"],
     "Renesas": ["DA72", "HS3", "HS4", "ISL", "P9025", "ZMOD"],
-    "ROHM": ["BH1", "BM1", "BU27", "RPR"],
+    "ROHM": ["BH1", "BV2", "BM1", "BU27", "RPR"],
     "ScioSense": ["ENS"],
     "Sensirion": ["SCD", "SFA", "SGP", "SHT", "SHTC", "STS", "SEN5"],
     "SGX Sensortech": ["MiCS"],
     "Skyworks": ["Si47"],
-    "STMicroelectronics": ["HTS", "ILPS", "IIS", "LIS", "LPS", "LSM", "STTS", "STHS", "TSC1", "VL", "VNF"],
+    "Songle": ["SRD"],
+    "STMicroelectronics": ["HTS", "IPS", "ILPS", "IIS", "LIS", "LPS", "LSM", "STTS", "STHS", "TSC1", "VL", "VNF"],
     "TDK InvenSense": ["ICM", "ICP", "IIM", "MPU"],
     "TE Connectivity": ["HTU", "MS5", "MS8", "SM84", "SM93", "TSYS", "TSD"],
     "Texas Instruments": ["ADC1", "ADS", "AMC", "BQ", "DAC", "DRV", "FDC", "HDC", "INA", "LDC", "LM", "LMP", "OPT", "PTMP", "TMAG", "TMP"],
     "3PEAK": ["TPAFE"],
+    "Toshiba": ["TLP", "TPD"],
     "Vishay": ["VCNL", "VEML"],
     "Würth Elektronik": ["WSEN"],
 }
@@ -68,6 +73,7 @@ TYPOS = {"ADPS9930": "APDS-9930", "AET-9922": "AEAT-9922"}
 NOT_CHIPS = ("Click board", "prototype board")
 CHIP = re.compile(r"^(?=.*(\d|WSEN))[A-Za-z0-9][\w.-]{3,}$")
 VOLTS = re.compile(r"VDC$")
+BUS_PINS = "pins"
 RAILS = {"3.3VDC": "3v3", "5VDC": "5v"}
 
 
@@ -103,11 +109,13 @@ def descriptions(symbols):
 
 def main(argv):
     symbols = [d["mpn"] for d in json.loads(DRIVERS.read_text(encoding="utf-8"))["drivers"]]
+    # Un relais sans bus se nomme par son composant. Sur l'I2C, c'est un circuit que TME ne nomme pas qui répond.
+    symbols += [mpn for mpn, r in json.loads(RELAYS.read_text(encoding="utf-8"))["relays"].items() if r["bus"] == BUS_PINS]
     found = {mpn: guess(text) for mpn, text in sorted(descriptions(symbols).items())}
     chips = {mpn: g for mpn, g in found.items() if g}
     rows = ",\n".join("  %s: %s" % (json.dumps(mpn), json.dumps(g, ensure_ascii=False)) for mpn, g in chips.items())
     (Path(argv[0]) if argv else OUT).write_text("{\n%s\n}\n" % rows, encoding="utf-8")
-    print("%d capteurs, %d puces proposées, dont %d avec leur tension" % (len(symbols), len(chips), sum("rail" in g for g in chips.values())))
+    print("%d cartes, %d puces proposées, dont %d avec leur tension" % (len(symbols), len(chips), sum("rail" in g for g in chips.values())))
     return 0
 
 

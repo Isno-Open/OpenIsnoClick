@@ -5,18 +5,24 @@
 import './src/style.css';
 import { integrated } from './src/integrated.ts';
 import { photoOf, type Photos } from './src/lib/photos.ts';
-import { SORT_TEXT, type Sort } from './src/lib/cards.ts';
+import { allCards, ready, SORT_TEXT, type Catalog, type Sort } from './src/lib/cards.ts';
+import drivers from './drivers.json' with { type: 'json' };
+import stove from './img/ecran-poele.png';
 import ClickPhoto from './ClickPhoto.astro';
 import ClickShop from './ClickShop.astro';
 interface Props { add: string; screen: string; card: (slug: string) => string; photos: Photos; shop: Record<string, string>; scene: { src: string; alt: string; caption: string; width: number; height: number } }
 const { add, screen, card, photos, shop, scene } = Astro.props;
 const list = integrated(), sorts = (Object.keys(SORT_TEXT) as Sort[]).filter((s) => list.some((c) => c.sort === s));
+/* L'atelier : ce que la page sait préparer, compté dans les catalogues. */
+const every = allCards(drivers as Catalog, new Set()), sensors = every.filter((c) => c.driver).length, relays = every.filter((c) => c.relay).length, total = every.filter((c) => !ready(c)).length;
+const count = (n: number): string => n.toLocaleString('fr-FR');
+const SAMPLE = { mpn: 'MIKROE-3270', name: 'Temp Hum 6 Click', value: '47 %', label: 'Humidité' } as const;
 ---
 <main class="wrap click-app">
   <p class="beta">Page à l'essai.</p>
   <section class="hero split"><div><span class="eyebrow">// mikrobus · matériel ouvert</span><h1>Les <span class="hl">cartes Click</span> dans Home Assistant</h1>
     <p class="tagline">Une carte Click de MikroE est un petit module : capteur, écran, relais... Elle se monte sans soudure sur la carte ISNO Super, un ESP32 fait pour Home Assistant, avec un petit adaptateur mikroBUS.</p>
-    <a class="btn primary" href="#h-list">Voir les cartes</a></div>
+    <div class="chips"><a class="btn primary" href={add}>Ajouter ma carte</a><a class="btn" href="#h-list">Voir les cartes</a></div></div>
     <figure><span class="photo"><img src={scene.src} alt={scene.alt} width={scene.width} height={scene.height} fetchpriority="high" /></span><figcaption class="hint">{scene.caption}</figcaption></figure></section>
 
   <section aria-labelledby="h-list"><h2 id="h-list">Prises en charge aujourd'hui</h2>
@@ -24,13 +30,17 @@ const list = integrated(), sorts = (Object.keys(SORT_TEXT) as Sort[]).filter((s)
       <div class="chips" id="sorts" role="group" aria-label="Sorte de carte">{sorts.map((s) => <button type="button" class="chip" data-sort={s} aria-pressed="false">{SORT_TEXT[s].many}</button>)}<button type="button" class="chip" data-tested aria-pressed="false">Essayées en vrai</button></div>
       <p class="hint" id="found" aria-live="polite">{list.length} cartes</p></div>
     <ul class="gallery" id="supported">{list.map((c) => (
-      <li data-search={c.search} data-sort={c.sort} data-tested={c.tested ? '' : undefined}><a class="tile" href={card(c.slug)}><ClickPhoto photo={photoOf(photos, c.mpn)} name={c.name} bus={c.bus} rail={c.rail} /><span><b>{c.name.replace(/ Click$/, '')}</b><small>{c.mpn}</small><span class="kind">{c.gives.join(', ') || SORT_TEXT[c.sort].one}</span></span></a><ClickShop href={shop[c.mpn]} /></li>))}</ul>
+      <li data-search={c.search} data-sort={c.sort} data-tested={c.tested ? '' : undefined}><a class="tile" href={card(c.slug)}><ClickPhoto photo={photoOf(photos, c.mpn)} name={c.name} bus={c.bus} rail={c.rail} /><span><b>{c.name.replace(/ Click$/, '')}</b><small>{c.mpn}</small><span class="kind">{c.gives.join(', ') || SORT_TEXT[c.sort].one}</span></span></a><ClickShop href={shop[c.mpn]} /></li>))}
+      <li class="yours" id="yours"><a class="tile" href={add}><span class="photo plus" aria-hidden="true">+</span><span><b>La vôtre ?</b><small>{count(every.length)} cartes au choix</small><span class="kind">Ajoutez-la sans écrire de code</span></span></a></li></ul>
     <button class="btn more" id="rest" type="button" hidden>Afficher plus de cartes</button>
     <div class="panel" id="none" hidden><h3>Pas encore prise en charge</h3><p>Cette carte existe peut-être chez MikroE : cherchez-la parmi toutes les autres, et proposez-la.</p><a class="btn primary" href={add}>Chercher parmi toutes les cartes</a></div>
     <p class="hint">Le réglage arrive avec les prochaines versions stables d'OpenProfalux (volets, portails et télécommandes radio) et d'OpenXtraflame (poêles à granulés).</p></section>
 
-  <section aria-labelledby="h-doors"><h2 id="h-doors">Ajoutez ce qui manque</h2>
-    <div class="doors"><a class="panel" href={add}><h3>Ajouter un capteur ou une autre carte</h3><p>Choisissez-la parmi celles de MikroE. Pour beaucoup de capteurs, le fichier se remplit tout seul.</p><span class="btn primary">Choisir ma carte</span></a>
-      <a class="panel" href={screen}><h3>Dessiner un écran Home Assistant</h3><p>Partez d'une vue existante, glissez ses éléments, choisissez quand elle s'affiche.</p><span class="btn primary">Dessiner ma vue</span></a></div></section>
+  <section class="studio" aria-labelledby="h-studio"><div class="intro"><span class="eyebrow">// l'atelier</span><h2 id="h-studio">Créez la vôtre, sans écrire de code</h2><p class="sub">Vous choisissez, vous voyez le résultat, et le fichier s'écrit tout seul. Une fois accepté, il sert à tous ceux qui ont la même carte.</p></div>
+    <div class="doors">
+      <a class="panel" href={add}><div class="scene"><ClickPhoto photo={photoOf(photos, SAMPLE.mpn)} name={SAMPLE.name} bus="i2c" rail="3v3" /><span class="bubble"><small>Home Assistant</small><b>{SAMPLE.value}</b>{SAMPLE.label}</span></div>
+        <h3>Ajouter ma carte Click</h3><p>{sensors} capteurs et {relays} cartes à relais ont déjà leur fichier presque rempli : il reste à vérifier. Pour les {count(total)} autres, dites-nous ce que vous voulez en faire.</p><span class="btn primary">Choisir ma carte</span></a>
+      <a class="panel" href={screen}><div class="scene dark"><img src={stove.src} alt="L'écran d'un poêle : 19,9 degrés, consigne 21, en marche" width="96" height="96" loading="lazy" /></div>
+        <h3>Dessiner mon écran Home Assistant</h3><p>Glissez une température, une courbe, une icône. Choisissez quand la vue s'affiche, et voyez-la vivre.</p><span class="btn primary">Dessiner ma vue</span></a></div></section>
 </main>
 <script>import './src/list.ts';</script>

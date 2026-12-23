@@ -48,7 +48,7 @@ class OneFile(unittest.TestCase):
         self.assertIn(needle, str(ctx.exception))
 
     def test_yaml_alone_is_enough(self):
-        for name in ("args-click", "floats-click", "relay-click", "dimmer-click", "pwm-click"):
+        for name in ("args-click", "floats-click", "relay-click", "dimmer-click", "pwm-click", "oldrelay-click"):
             code, text = self.attempt(name)
             self.assertEqual(code, 0, text)
             self.assertIn(name + " : OK", text)
@@ -86,6 +86,9 @@ class OneFile(unittest.TestCase):
         self.fails("carte débranchée", "dimmer-click", spoil=[("    }\n    return !mikrosdk_failed();\n}\n\nstatic bool start", "    }\n    return true;\n}\n\nstatic bool start"),
                                                                 ("if (leddriver15_set_i2c_dimming(&s_click, (uint32_t)(0.5f + value)) != 0) return false;", "leddriver15_set_i2c_dimming(&s_click, (uint32_t)(0.5f + value));")])
         self.fails("l'ordre 100 de l'entité 1", "pwm-click", spoil=[("case 0: value = value * 0.01f;", "case 0: value = 0; if (value == 0) break;")])
+
+    def test_an_old_driver_says_what_fine_means(self):
+        self.fails("ne démarre jamais", "oldrelay-click", spoil=[("!= RELAY2_OK)", "!= 0)")])
 
     def test_order_refusals(self):
         write = lambda **kw: lambda c: c["driver"]["write"][0].update(kw)

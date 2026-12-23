@@ -1,0 +1,21 @@
+# Pour les essais seulement, jamais publiée : un ancien pilote, dont « tout va bien » vaut 0x70 et non 0 (RELAY2_OK).
+id: oldrelay-click
+name: Essai ancien pilote
+mpn: MIKROE-7
+driver:
+  version: 1.0.0
+  repo: MikroElektronika/mikrosdk_click_v2
+  path: clicks/relay2/lib_relay2
+  commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438
+  write:
+    - sets: relay_1
+      on: { call: relay2_relay1_control, args: ["1"] }
+      off: { call: relay2_relay1_control, args: ["0"] }
+chips:
+  - { compatible: "essai,ancien", bus: pins }
+pins:
+  an: { role: an, initial: low }
+  pwm: { role: pwm, initial: low }
+power: { rail: 3v3, max_ma: 20 }
+provides:
+  - { name: relay_1, kind: switch, label: { fr: Relais, en: Relay } }
