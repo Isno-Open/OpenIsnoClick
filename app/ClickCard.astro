@@ -11,8 +11,8 @@ interface Way { image: string; clip?: { src: string; poster: string; width: numb
 interface Props { card: Integrated; home: string; screen: string; photo?: string | undefined; buy?: string | undefined; mount: { upright: Way; flat: Way; riser: string; corner: string } }
 const { card: c, home, screen, photo, buy, mount } = Astro.props;
 const ways = [
-  { ...mount.upright, alt: 'Le riser entre debout dans le connecteur mikroBUS de la carte, puis la Click dans le riser', text: 'Debout : le riser seul.' },
-  { ...mount.flat, alt: 'Le corner entre dans le connecteur mikroBUS, et le riser se couche à plat au-dessus de la carte', text: 'À plat : le corner dans la carte, puis le riser dessus.' }];
+  { ...mount.upright, still: 'Le riser enfiché debout dans le connecteur mikroBUS de la carte', moving: 'Le riser entre debout dans le connecteur mikroBUS de la carte, puis la Click dans le riser', text: 'Debout : le riser seul.' },
+  { ...mount.flat, still: 'Le corner dans le connecteur mikroBUS, et le riser couché à plat au-dessus de la carte', moving: 'Le corner entre dans le connecteur mikroBUS, le riser se couche dessus, puis la Click se pose à plat sur le riser', text: 'À plat : le corner dans la carte, puis le riser dessus.' }];
 ---
 <main class="wrap click-app">
   <p class="beta">Page à l'essai.</p>
@@ -28,8 +28,8 @@ const ways = [
   <section aria-labelledby="h-mount"><h2 id="h-mount">La monter</h2>
     <p class="sub">Une Click ne se branche pas directement sur la carte ISNO Super : il lui faut un adaptateur, <a href={mount.riser}>le riser</a>. Avec <a href={mount.corner}>le corner</a> en plus, elle se couche à plat.</p>
     <div class="doors">{ways.map((w) => <figure><span class="photo wide">{w.clip
-        ? <video src={w.clip.src} poster={w.clip.poster} width={w.clip.width} height={w.clip.height} aria-label={w.alt} autoplay muted loop playsinline controls preload="metadata" />
-        : <img src={w.image} alt={w.alt} width="1600" height="900" loading="lazy" />}</span><figcaption class="hint">{w.text}{w.clip ? ' Animation 3D.' : ' Photo d\'un prototype v1.0.'}</figcaption></figure>)}</div>
+        ? <video src={w.clip.src} poster={w.clip.poster} width={w.clip.width} height={w.clip.height} aria-label={w.moving} autoplay muted loop playsinline controls preload="metadata" />
+        : <img src={w.image} alt={w.still} width="1600" height="900" loading="lazy" />}</span><figcaption class="hint">{w.text}{w.clip ? ' Animation 3D.' : ' Photo d\'un prototype v1.0.'}</figcaption></figure>)}</div>
     <ol class="steps"><li>Débranchez la carte ISNO.</li><li>Enfichez le riser dans le connecteur mikroBUS de la carte (ou le corner, puis le riser).</li><li>Enfichez la Click dans le riser : les mêmes noms de broches face à face, GND avec GND, 3,3 V avec 3,3 V. À l'envers, elle peut griller.</li><li>Rebranchez. {c.screen ? "Un écran ne se reconnaît pas tout seul : choisissez-le" : "Vérifiez qu'elle est reconnue, ou choisissez-la"} dans l'interface du boîtier : Système, Carte sur le mikroBUS. Son pilote se télécharge, et elle apparaît dans Home Assistant.</li></ol>
     <p class="hint">Vous ne voyez pas ce réglage ? Il arrive avec les prochaines versions stables d'OpenProfalux et d'OpenXtraflame.</p></section>
 {c.screen && <Fragment>
@@ -41,3 +41,4 @@ const ways = [
         <div class="panel"><h3>Ses réglages</h3><p class="hint">Les mêmes dans Home Assistant et dans l'interface du boîtier.</p><div id="demo-settings"></div></div></div></div></section>
   <script>import './src/demo-page.ts';</script></Fragment>}
 </main>
+<script>import './src/calm.ts';</script>
