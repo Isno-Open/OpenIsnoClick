@@ -32,8 +32,11 @@ TAKES = {
 COMMON = {"type", "at", "when"}
 NUMERIC = {GRAPH, GAUGE, BAR, SHUTTER}
 OPENING_UNIT = "%"
+FLOAT_MAX = struct.unpack("f", b"\xff\xff\x7f\x7f")[0]
 BINARY_WORDS = ["off", "on"]           # OIC_OFF, OIC_ON
 MISSING = "missing"                    # dans « when » : l'entité n'a pas de valeur en ce moment
+FLOAT = r"(-?\d+(?:\.\d+)?)"
+RANGES = (re.compile(r">\s*%s" % FLOAT), re.compile(r"<\s*%s" % FLOAT), re.compile(r"%s\.\.%s" % (FLOAT, FLOAT)))   # « > 22 », « < 18 », « 18..22 »
 SCREENS = g.ROOT / "screens"           # un dossier par firmware : display.yaml, et ses vues
 DISPLAY = "display.yaml"
 FULL = 100                             # la luminosité de départ, en %
@@ -86,9 +89,32 @@ def rule_errors(rules, known):
             errors.append("entité inconnue « %s »" % name)
             continue
         for value in wanted:
-            if value != MISSING and value not in (words_of(known[name]) or ()):
+            if value == MISSING:
+                continue
+            if known[name]["kind"] == g.KIND_NUMBER:
+                if not range_of(value):
+                    errors.append("« when » : « %s » est un nombre, attendu « > 22 », « < 18 » ou « 18..22 », pas « %s »" % (name, value))
+            elif value not in (words_of(known[name]) or ()):
                 errors.append("« when » : « %s » ne vaut jamais « %s »" % (name, value))
     return errors
+
+
+def range_of(text):
+    """« > 22 », « < 18 » ou « 18..22 » : les bornes, comprises, sur 32 bits comme dans le boîtier. None : autre chose."""
+    over, under, between = (p.fullmatch(text) for p in RANGES)
+    if between:
+        low, high = map(float, between.groups())
+        return (as_float(low), as_float(high)) if low <= high else None
+    return (next_float(float(over[1]), 1), FLOAT_MAX) if over else (-FLOAT_MAX, next_float(float(under[1]), -1)) if under else None
+
+
+def next_float(x, way):
+    """Le nombre de 32 bits juste après x, ou juste avant : « > 22 » ne compte pas 22."""
+    x = as_float(x)
+    if x == 0:
+        return way * 2.0 ** -149
+    bits = struct.unpack("i", struct.pack("f", x))[0]
+    return struct.unpack("f", struct.pack("i", bits + (way if x > 0 else -way)))[0]
 
 
 def references(item):
@@ -229,8 +255,10 @@ def c_rules(field, rules):
     """NULL dans la liste : « pas de valeur »."""
     rows = []
     for name, wanted in (rules or {}).items():
-        values = ["NULL" if v == MISSING else g.c_str(v) for v in wanted]
-        rows.append("{ %s, (const char *const[]){ %s }, %d }" % (g.c_str(name), ", ".join(values), len(values)))
+        ranges = [r for r in map(range_of, wanted) if r]
+        words = ["NULL" if v == MISSING else g.c_str(v) for v in wanted if not range_of(v)]
+        rows.append("{ %s }" % ", ".join([".entity = %s" % g.c_str(name)] + (table("values", "char *const", words) if words else [])
+                                         + table("ranges", "oic_range_t", ["{ %.9ef, %.9ef }" % r for r in ranges])))
     return table(field, "oic_rule_t", rows)
 
 

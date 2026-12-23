@@ -29,8 +29,10 @@ typedef struct {
     uint8_t precision;
     const oic_word_t *words; uint8_t words_count;   /* ce qu'on écrit à la place d'un mot */
 } oic_part_t;
-/* Vraie si l'entité vaut un de ces mots, ou n'a pas de valeur quand la liste contient NULL. */
-typedef struct { const char *entity; const char *const *values; uint8_t values_count; } oic_rule_t;
+/* Vraie si l'entité vaut un de ces mots, tombe dans une de ces plages (bornes comprises), ou n'a pas de valeur quand la
+ * liste des mots contient NULL. */
+typedef struct { float low, high; } oic_range_t;
+typedef struct { const char *entity; const char *const *values; uint8_t values_count; const oic_range_t *ranges; uint8_t ranges_count; } oic_rule_t;
 typedef struct { const char *entity; uint16_t color; } oic_tint_t;   /* une couleur RGB565, tant que l'entité est vraie */
 
 typedef struct {

@@ -68,7 +68,10 @@ class Refusals(Screens):
         self.bad_item({"type": "text", "text": "{room.state}", "at": [0, 0], "words": {"stopped": "NON"}}, "ne vaut « stopped »")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "empty": "RIEN"}, "demande une entité")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["idle", "stopped"]}}, "ne vaut jamais")
-        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": ["1"]}}, "ne vaut jamais")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": ["1"]}}, "est un nombre")
+        for odd in ("> many", "22..18", ">", "1.2.3"):
+            self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": [odd]}}, "est un nombre")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["> 2"]}}, "ne vaut jamais")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.nothing": ["on"]}}, "entité inconnue")
 
     def test_place(self):
@@ -227,6 +230,11 @@ class Drawing(Screens):
         gone = {**box, "when": {"room.opening": ["missing"], "room.state": ["idle", "missing"]}}
         for state, opening, seen in ((None, None, 16), ("idle", None, 16), ("running", None, 0), ("idle", 0, 0)):
             self.assertEqual(len(self.lit(self.draw({"room.state": state, "room.opening": opening}, gone))), seen)
+        for wanted, yes, no in ((["> 22"], (22.5, 1e9), (22, -5, None)), (["< -3.5"], (-4, -1e9), (-3.5, 0, None)), (["18..22"], (18, 20, 22), (17.9, 22.1, None)),
+                                (["< 10", "> 90"], (0, 100), (10, 50, 90, None)), (["missing", "0..1"], (None, 0, 1), (2,)), (["> 0"], (0.001,), (0, -1))):
+            rule = {**box, "when": {"room.opening": wanted}}
+            for value, seen in [(v, 16) for v in yes] + [(v, 0) for v in no]:
+                self.assertEqual(len(self.lit(self.draw({"room.opening": value}, rule))), seen, (wanted, value))
         icon = {"type": "icon", "icon": "arrow-up", "at": [0, 0], "color": "green", "color_if": {"room.alarm": "red"}}
         for alarm, color in (("on", RED), ("off", GREEN), (None, GREEN)):
             points = self.lit(self.draw({"room.alarm": alarm}, icon), color)

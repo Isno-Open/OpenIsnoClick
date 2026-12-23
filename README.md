@@ -138,7 +138,7 @@ items:
 | `shutter` | un volet dans sa fenêtre | `entity` (une ouverture en %), `size` |
 | `icon`, `box` | une icône, un rectangle plein | `icon`, ou `size` |
 
-- **Une condition** : `when: { stove.state: [work] }` ne montre l'élément que dans ces états (`missing` : pas de valeur en ce moment) ; `color_if: { stove.alarm.active: red }` change sa couleur.
+- **Une condition** : `when: { stove.state: [work] }` ne montre l'élément que dans ces états (`missing` : pas de valeur en ce moment). Un nombre se compare : `when: { stove.room_temp: ["> 22"] }`, `["< 18"]` ou `["18..22"]` ; `color_if: { stove.alarm.active: red }` change sa couleur.
 - **Des mots** : `words` traduit les états, `empty` remplace le texte quand une valeur manque (sinon `--`).
 - **Un texte** se cale avec `align` (`left`, `center`, `right`), s'agrandit avec `scale`, et se coupe avec `..` au-delà de `width`. La police n'a pas d'accents : « É » s'écrit « E ».
 - **Les couleurs et les icônes** sont dans [schema/screen.yaml](schema/screen.yaml). Une icône s'y dessine en huit lignes de `#` et de `.`, sans code.
