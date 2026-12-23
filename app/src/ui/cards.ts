@@ -3,7 +3,7 @@ import drivers from '../../drivers.json' with { type: 'json' };
 import { allCards, BUDGET, BUS_TEXT, CLASS, clickId, clickProblems, clickText, detailsOf, klass, matches, measuresOf, RAIL, retype, SORT_TEXT, type Card, type Catalog, type Details, type Measure, type Sort } from '../lib/cards.ts';
 import { photoOf, type Photos } from '../lib/photos.ts';
 import { newFile, newIssue, REPO } from '../lib/github.ts';
-import { $, chip, copy, COPY_REFUSED, el, field, fill, fold, group, link } from './dom.ts';
+import { $, chip, copy, COPY_REFUSED, el, field, fill, focusOn, fold, group, link } from './dom.ts';
 import { board, mountDial } from './dial.ts';
 
 const PAGE = 48, COLORS = ['var(--c0)', 'var(--c1)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c3)', 'var(--c2)', 'var(--c7)'];
@@ -25,6 +25,7 @@ export function cards({ done, photos, shop }: Site, go: (slug: string) => void):
   }
   function list(): void {
     const q = $<HTMLInputElement>('q').value.trim(), hit = all.filter((c) => (!q || matches(c, q)) && (!sort || (sort === READY ? Boolean(c.driver) : c.sort === sort)));
+    if (q) hit.sort((a, b) => Number(matches({ search: b.own }, q)) - Number(matches({ search: a.own }, q)));
     $('count').textContent = hit.length ? `${number(hit.length, 0)} carte${hit.length > 1 ? 's' : ''} sur ${number(all.length, 0)}` : 'Aucune carte ne correspond. Essayez sa référence, par exemple MIKROE-3444.';
     $('more').hidden = hit.length <= shown;
     fill($('tiles'), ...hit.slice(0, shown).map((c) => 
@@ -53,6 +54,8 @@ export function cards({ done, photos, shop }: Site, go: (slug: string) => void):
     });
     hint.textContent = measures.length > 1 ? 'Tirez la poignée, ou touchez une autre mesure.' : 'Tirez la poignée pour faire varier la mesure.';
   }
+  /** La personne a confirmé ou corrigé la puce : plus rien ne dit « à vérifier ». */
+  const settle = (): void => { if (details.guessed) { details.guessed = false; render(); } };
   const soft = (): void => { redial(); bar(); };
   function right(): void {
     const toggle = (k: typeof open) => (): void => { open = open === k ? null : k; if (typeof open === 'number' && card.driver) look = 'values'; if (open === 'chip') look = 'board'; render(); };
@@ -69,9 +72,9 @@ export function cards({ done, photos, shop }: Site, go: (slug: string) => void):
       group('Décimales', el('div', { className: 'chips' }, ...[0, 1, 2, 3].map((n) => chip(String(n), m.digits === n, () => { m.digits = n; render(); }, `m.${i}.d${n}`)))),
       !m.cls && el('p', { className: 'hint', textContent: 'Sans classe, Home Assistant ne connaît pas l\'unité : précisez-la dans le nom.' }), el('code', { textContent: `Lu par ${m.call}` })] })),
       fold({ k: 'chip', tag: 'Puce', peek: named ? `${details.maker} ${details.chip} · ${details.rail === RAIL.high ? '5 V' : '3,3 V'} · ${details.ma} mA${details.guessed ? ' · à vérifier' : ''}` : 'À remplir', todo: !named, open: open === 'chip', toggle: toggle('chip'), body: () => [
-        el('p', { className: 'hint', textContent: details.guessed ? 'Rempli d\'après le catalogue de TME. Vérifiez sur votre carte : le nom est écrit sur la puce. Le courant est dans sa fiche.' : 'Le nom de la puce est écrit dessus, ou sur la page de la carte chez MikroE. Le courant est dans la fiche de la puce.' }),
-        details.guessed && el('button', { type: 'button', className: 'chip', textContent: 'C\'est bien cette puce', k: 'sure', onclick: () => { details.guessed = false; render(); } }),
-        el('div', { className: 'two' }, field('Fabricant', input('maker', details.maker, (v) => { details.maker = v; details.guessed = false; }, 'Sensirion', 40)), field('Puce', input('chipname', details.chip, (v) => { details.chip = v; details.guessed = false; }, 'SHT40', 40))),
+        el('p', { className: 'hint', textContent: details.guessed ? 'Rempli d\'après le catalogue de TME. Vérifiez la puce et la tension sur votre carte, et le courant dans la fiche de la puce.' : 'Le nom de la puce est écrit dessus, ou sur la page de la carte chez MikroE. Le courant est dans la fiche de la puce.' }),
+        details.guessed && el('button', { type: 'button', className: 'chip', textContent: 'C\'est vérifié', k: 'sure', onclick: () => { settle(); focusOn($('items'), 'maker'); } }),
+        el('div', { className: 'two' }, field('Fabricant', input('maker', details.maker, (v) => { details.maker = v; settle(); }, 'Sensirion', 40)), field('Puce', input('chipname', details.chip, (v) => { details.chip = v; settle(); }, 'SHT40', 40))),
         el('div', { className: 'two' }, group('Alimentation', el('div', { className: 'chips' }, chip('3,3 V', details.rail === RAIL.low, () => { details.rail = RAIL.low; render(); }, 'rail3'), chip('5 V', details.rail === RAIL.high, () => { details.rail = RAIL.high; render(); }, 'rail5'))), group('Courant maximal', el('div', { className: 'stepper' }, el('button', { type: 'button', className: 'step', textContent: '−', k: 'ma-', aria: { label: 'Baisser le courant' }, onclick: () => { details.ma = Math.max(1, details.ma - down); render(); } }), el('output', { textContent: `${details.ma} mA` }), el('button', { type: 'button', className: 'step', textContent: '+', k: 'ma+', aria: { label: 'Augmenter le courant' }, onclick: () => { details.ma = Math.min(500, details.ma + step); render(); } })))),
         el('p', { className: details.ma > max ? 'hint todo' : 'hint', textContent: `La Super peut donner ${max} mA en ${details.rail === RAIL.high ? '5 V' : '3,3 V'} (calculé, pas mesuré).` }),
         group('Une lecture toutes les', el('div', { className: 'chips' }, ...PERIODS.map(([v, t]) => chip(t, details.period === v, () => { details.period = v; render(); }, `p${v}`))))] }),
@@ -83,7 +86,7 @@ export function cards({ done, photos, shop }: Site, go: (slug: string) => void):
     if (card.done) { s.textContent = 'Déjà intégrée, rien à proposer'; s.className = 'state good'; send.textContent = 'Proposer la carte'; link(send, null); return; }
     if (!card.driver) { s.textContent = 'La demande s\'ouvre déjà rédigée, à vous de la compléter'; s.className = 'state'; send.textContent = 'Préparer la demande'; link(send, newIssue(short(card), `Carte : ${card.name} (${card.mpn})\nPilote officiel de MikroE : ${card.path}\nLiaison : ${BUS_TEXT[card.bus]?.name ?? card.bus}\n\nCe que j'aimerais en faire :\n`).url); return; }
     const l = clickProblems(card, known, measures, details), p = l.length ? null : newFile('clicks', `${clickId(card)}.yaml`, text()); if (p?.paste) paste = text();
-    s.textContent = l.length ? `Il manque ${l.slice(0, 3).join(' et ')}` : p?.paste ? 'Prête. Le bouton copie le fichier, collez-le sur GitHub' : details.guessed ? 'Prête. Vérifiez la puce avant de proposer' : 'Prête : GitHub s\'ouvre avec le fichier déjà rempli'; s.className = l.length ? 'state todo' : 'state good'; send.textContent = 'Proposer la carte'; link(send, p?.url ?? null);
+    s.textContent = l.length ? `Il manque ${l.slice(0, 3).join(' et ')}` : p?.paste ? 'Prête. Le bouton copie le fichier, collez-le sur GitHub' : details.guessed ? 'Prête. Vérifiez la puce et la tension avant de proposer' : 'Prête : GitHub s\'ouvre avec le fichier déjà rempli'; s.className = l.length ? 'state todo' : 'state good'; send.textContent = 'Proposer la carte'; link(send, p?.url ?? null);
   }
   $('file').addEventListener('click', () => { look = look === 'file' ? 'values' : 'file'; render(); });
   $('send').addEventListener('click', () => { if (paste) void copy(paste, null).then((ok) => { if (!ok) { look = 'file'; render(); $('state').textContent = COPY_REFUSED; $('state').className = 'state todo'; } }); });

@@ -23,7 +23,7 @@ API, BATCH, PAUSE_S = "https://api.tme.eu", 40, 0.3
 
 # Le début du nom d'une puce dit sa famille, et la famille son fabricant. Le plus long début qui convient gagne.
 MAKERS = {
-    "Allegro": ["A13", "AAS", "ACS"],
+    "Allegro": ["A13", "AAS"],
     "AKM": ["AK97"],
     "ams OSRAM": ["AS5", "AS6", "AS7", "TCS", "TSL"],
     "Amphenol": ["ZTP"],
@@ -58,6 +58,9 @@ MAKERS = {
 FAMILY = sorted(((prefix, maker) for maker, prefixes in MAKERS.items() for prefix in prefixes), key=lambda p: -len(p[0]))
 # Ce qui accompagne la puce sur la carte : alimentation, niveaux, amplificateurs.
 HELPERS = re.compile(r"PCA9306|BH\d\dPB|MCP60\d|MCP15[04]1|LM4864|ADP195|TXB|NC7")
+# Des puces sans bus : une autre, que TME ne nomme pas toujours, répond à l'adresse de la carte. Mieux vaut ne rien
+# proposer que d'associer cette adresse à la mauvaise puce.
+NO_BUS = re.compile(r"ACS(37|7)|MLX91210|MPXV|LMP91|GUVC|TP4056|LTC69|MiCS|KMZ")
 # Un capteur analogique passe par un convertisseur : c'est lui, et pas le capteur, qui répond sur le bus.
 ON_THE_BUS = re.compile(r"MCP3\d\d\d|ADS1\d\d\d")
 # Deux fautes de frappe du catalogue.
@@ -65,7 +68,7 @@ TYPOS = {"ADPS9930": "APDS-9930", "AET-9922": "AEAT-9922"}
 NOT_CHIPS = ("Click board", "prototype board")
 CHIP = re.compile(r"^(?=.*(\d|WSEN))[A-Za-z0-9][\w.-]{3,}$")
 VOLTS = re.compile(r"VDC$")
-RAIL_3V3, RAIL_5V = "3v3", "5v"
+RAILS = {"3.3VDC": "3v3", "5VDC": "5v"}
 
 
 def maker_of(chip):
@@ -73,15 +76,16 @@ def maker_of(chip):
 
 
 def guess(description):
-    """La puce, son fabricant et le rail, ou None si la description ne nomme pas de puce."""
+    """La puce, son fabricant et le rail s'il est dit ; None sans une puce sûre et son fabricant."""
     parts = [p.strip() for p in description.split(";") if p.strip() not in NOT_CHIPS]
     chips = [re.split(r"[ /]", c.strip())[0] for p in parts if not VOLTS.search(p) for c in p.split(",")]
-    chips = [TYPOS.get(c, c) for c in chips if CHIP.match(c) and not HELPERS.match(c)]
+    chips = [TYPOS.get(c, c) for c in chips if CHIP.match(c) and not HELPERS.match(c) and not NO_BUS.match(c)]
     chips.sort(key=lambda c: not ON_THE_BUS.match(c))
-    if not chips:
+    if not chips or not maker_of(chips[0]):
         return None
-    volts = next((p for p in parts if VOLTS.search(p)), "")
-    return {"maker": maker_of(chips[0]), "chip": chips[0], "rail": RAIL_5V if volts == "5VDC" else RAIL_3V3}
+    # Les deux tensions, ou aucune : TME ne tranche pas, donc nous non plus.
+    rail = RAILS.get(next((p for p in parts if VOLTS.search(p)), ""))
+    return {"maker": maker_of(chips[0]), "chip": chips[0], **({"rail": rail} if rail else {})}
 
 
 def descriptions(symbols):
@@ -103,7 +107,7 @@ def main(argv):
     chips = {mpn: g for mpn, g in found.items() if g}
     rows = ",\n".join("  %s: %s" % (json.dumps(mpn), json.dumps(g, ensure_ascii=False)) for mpn, g in chips.items())
     (Path(argv[0]) if argv else OUT).write_text("{\n%s\n}\n" % rows, encoding="utf-8")
-    print("%d capteurs, %d puces, %d sans fabricant" % (len(symbols), len(chips), sum(not g["maker"] for g in chips.values())))
+    print("%d capteurs, %d puces proposées, dont %d avec leur tension" % (len(symbols), len(chips), sum("rail" in g for g in chips.values())))
     return 0
 
 

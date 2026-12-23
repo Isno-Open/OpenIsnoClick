@@ -43,9 +43,15 @@ test('changer ce que mesure une valeur : son identifiant suit, sans doublon, et 
 test('le catalogue et la liste des capteurs viennent de la même version de MikroE', () => { expect(catalog.commit).toBe(drivers.commit); expect(catalog.cards.length).toBeGreaterThan(1500); });
 test('la puce proposée suffit : presque toutes les cartes prêtes sont acceptées telles quelles', () => {
   const full = ready.filter((c) => detailsOf(c).maker);
-  expect(full.length).toBeGreaterThan(ready.length * 0.95);
+  expect(full.length).toBeGreaterThan(ready.length * 0.85);
   for (const c of full) expect(clickProblems(c, known, measuresOf(c.driver!), detailsOf(c)), c.name).toEqual([]);
   expect(refused(full.map((c) => [clickId(c), clickText(c, known, measuresOf(c.driver!), detailsOf(c))]))).toBe('');
   const sample = full[0] as Card, text = (guessed: boolean): string => clickText(sample, known, measuresOf(sample.driver!), { ...detailsOf(sample), guessed });
   expect(text(true)).toContain('à vérifier'); expect(text(false)).not.toContain('à vérifier');
+});
+test('aucune puce sans bus n\'est proposée avec l\'adresse d\'une autre', () => {
+  for (const n of ['Hall Current 3', 'Hall Current 4', 'Hall Current 6', 'Hall Current 16', 'Diff Press', 'UVC', 'CO 2', 'Charger 3', 'One Shot']) { const c = ready.find((x) => x.name === `${n} Click`) as Card; expect(c, n).toBeDefined(); expect(detailsOf(c).chip, n).toBe(''); }
+});
+test('les cartes dont le nom répond à la recherche passent devant leur sorte', () => {
+  const own = all.filter((c) => matches({ search: c.own }, 'relais')).map((c) => c.name); expect(own.length).toBeGreaterThan(3); expect(own.every((n) => /relay/i.test(n)), own.join()).toBe(true);
 });

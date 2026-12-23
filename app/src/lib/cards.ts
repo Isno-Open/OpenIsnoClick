@@ -22,19 +22,20 @@ export const BUS_TEXT: Record<string, { name: string; later?: string }> = { i2c:
 
 export interface Driver { slug: string; name: string; mpn: string; path: string; bus: string; address?: number; read: { call: string; outputs: string[] }[] }
 export interface Catalog { repo: string; commit: string; drivers: Driver[] }
-export interface Card { slug: string; name: string; mpn: string; bus: string; sort: Sort; path: string; driver?: Driver; done: boolean; search: string }
+export interface Card { slug: string; name: string; mpn: string; bus: string; sort: Sort; path: string; driver?: Driver; done: boolean; search: string; own: string }
 
 /* Les noms de MikroE sont en anglais ; on cherche en français. */
 const FRENCH: [RegExp, string][] = [
   [/therm|temp/i, 'temperature thermometre chaleur'], [/hum|hygro|sht|htu|hdc/i, 'humidite hygrometrie'], [/baro|press|altitude/i, 'pression barometre'], [/ambient|light|lux/i, 'lumiere luminosite eclairement'], [/\buv/i, 'uv ultraviolet'], [/co ?2/i, 'co2 dioxyde de carbone air'],
   [/air|gas|voc|smoke|ozone|no2|\bco\b/i, 'air gaz fumee qualite'], [/colou?r/i, 'couleur'], [/prox|distance|rang|lidar|ultrasonic/i, 'proximite distance presence'], [/current|ammeter/i, 'courant intensite amperemetre'], [/volt|adc/i, 'tension'], [/power|energy|watt/i, 'puissance energie'],
   [/accel|gyro|imu|dof/i, 'mouvement acceleration gyroscope'], [/compass|magnet|hall/i, 'boussole aimant magnetique'], [/angle|inclino|rotary/i, 'angle inclinaison rotation'], [/weight|load ?cell|force/i, 'poids force balance'], [/water|moisture|soil|level|liquid/i, 'eau humidite sol niveau'],
-  [/heart|ecg|pulse|spo2/i, 'coeur sante pouls'], [/batt|charger/i, 'pile batterie chargeur'], [/fan/i, 'ventilateur'], [/motor|stepper|servo/i, 'moteur'], [/pir|motion|presence/i, 'mouvement presence detecteur'], [/gps|gnss/i, 'gps position'], [/clock|rtc/i, 'horloge heure'], [/key|touch/i, 'touche tactile clavier']];
-const searchable = (name: string, mpn: string, sort: Sort): string => [fold(name), squash(name), fold(mpn), squash(mpn), SORT_TEXT[sort].words, ...FRENCH.filter(([re]) => re.test(name)).map(([, w]) => w)].join(' ');
+  [/heart|ecg|pulse|spo2/i, 'coeur sante pouls'], [/batt|charger/i, 'pile batterie chargeur'], [/fan/i, 'ventilateur'], [/motor|stepper|servo/i, 'moteur'], [/pir|motion|presence/i, 'mouvement presence detecteur'], [/gps|gnss/i, 'gps position'], [/clock|rtc/i, 'horloge heure'], [/key|touch/i, 'touche tactile clavier'], [/relay/i, 'relais'], [/display|oled|lcd|ink|seg\b/i, 'ecran afficheur'], [/\bled|rgb/i, 'lumiere led'], [/button|switch/i, 'bouton']];
+/** `own` : ce que dit son nom. Le reste de `search` vient de sa sorte, moins précise : ces cartes-là passent après. */
+const searchable = (name: string, mpn: string): string => [fold(name), squash(name), fold(mpn), squash(mpn), ...FRENCH.filter(([re]) => re.test(name)).map(([, w]) => w)].join(' ');
 
 export function allCards(known: Catalog, done: ReadonlySet<string>): Card[] {
   const ready = new Map(known.drivers.map((d) => [d.mpn, d]));
-  const make = (slug: string, name: string, mpn: string, bus: string, sort: Sort): Card => { const driver = ready.get(mpn), s = driver ? SORT.measure : sort; return { slug, name, mpn, bus: driver?.bus ?? bus, sort: s, path: driver?.path ?? `clicks/${slug}/lib_${slug}`, ...(driver ? { driver } : {}), done: done.has(mpn), search: searchable(name, mpn, s) }; };
+  const make = (slug: string, name: string, mpn: string, bus: string, sort: Sort): Card => { const driver = ready.get(mpn), s = driver ? SORT.measure : sort; return { slug, name, mpn, bus: driver?.bus ?? bus, sort: s, path: driver?.path ?? `clicks/${slug}/lib_${slug}`, ...(driver ? { driver } : {}), done: done.has(mpn), own: searchable(name, mpn), search: `${searchable(name, mpn)} ${SORT_TEXT[s].words}` }; };
   const cards = (catalog.cards as [string, string, string, string, number][]).map(([slug, name, mpn, bus, rank]) => make(slug, name, mpn, bus, SORTS[rank] ?? SORT.technical)), seen = new Set(cards.map((c) => c.mpn));
   return [...cards, ...known.drivers.filter((d) => !seen.has(d.mpn)).map((d) => make(d.slug, d.name, d.mpn, d.bus, SORT.measure))].sort((a, b) => Number(b.done) - Number(a.done) || a.name.localeCompare(b.name, 'fr', { numeric: true }));
 }
@@ -77,7 +78,7 @@ export type Rail = (typeof RAIL)[keyof typeof RAIL];
 export interface Details { maker: string; chip: string; rail: Rail; ma: number; period: number; tested: string; guessed: boolean }
 export const NEW_DETAILS: Details = { maker: '', chip: '', rail: RAIL.low, ma: 5, period: 60, tested: '', guessed: false };
 export function detailsOf(c: Card): Details {
-  const g = (guesses as Record<string, { maker: string; chip: string; rail: string } | undefined>)[c.mpn];
+  const g = (guesses as Record<string, { maker: string; chip: string; rail?: string } | undefined>)[c.mpn];
   return g ? { ...NEW_DETAILS, maker: g.maker, chip: g.chip, rail: g.rail === RAIL.high ? RAIL.high : RAIL.low, guessed: true } : { ...NEW_DETAILS };
 }
 /** Ce que la Super donne au mikroBUS (boards/isno-super.json, mikrobus_link) : calculé, pas mesuré. */
@@ -90,13 +91,14 @@ export function clickText(c: Card, known: Catalog, m: Measure[], d: Details): st
   const calls = new Map<string, string[]>(); for (const x of m) calls.set(x.call, [...(calls.get(x.call) ?? []), x.name]);
   const bus = c.driver?.address !== undefined ? `i2c, address: 0x${c.driver.address.toString(16).toUpperCase().padStart(2, '0')}` : c.bus;
   return [`id: ${clickId(c)}`, `name: ${JSON.stringify(c.name)}`, `mpn: ${c.mpn}`, 'driver:', '  version: 1.0.0', `  repo: ${known.repo}`, `  path: ${c.path}`, `  commit: ${known.commit}`, '  read:', ...[...calls].map(([call, names]) => `    - { call: ${call}, gives: [${names.join(', ')}] }`),
-    'chips:', `  - { compatible: ${JSON.stringify(`${slugged(d.maker)},${slugged(d.chip)}`)}, bus: ${bus} }${d.guessed ? '   # d\'après le catalogue de TME, à vérifier' : ''}`, `power: { rail: ${d.rail}, max_ma: ${d.ma} }`, `period_s: ${d.period}`, ...(d.tested.trim() ? [`tested_on: ${JSON.stringify(d.tested.trim())}`] : []), 'provides:',
+    'chips:', `  - { compatible: ${JSON.stringify(`${slugged(d.maker)},${slugged(d.chip)}`)}, bus: ${bus} }${d.guessed ? '   # proposée d\'après le catalogue de TME : puce et tension à vérifier' : ''}`, `power: { rail: ${d.rail}, max_ma: ${d.ma} }`, `period_s: ${d.period}`, ...(d.tested.trim() ? [`tested_on: ${JSON.stringify(d.tested.trim())}`] : []), 'provides:',
     ...m.map((x) => `  - { name: ${x.name}, kind: number, ${x.cls ? `class: ${x.cls}, ` : ''}precision: ${x.digits}, label: { fr: ${scalar(x.fr.trim())}, en: ${scalar(x.en.trim())} } }`)].join('\n') + '\n';
 }
 /** Ce qui manque, dit simplement ; puis les schémas du dépôt, pour ne rien laisser passer. */
 export function clickProblems(c: Card, known: Catalog, m: Measure[], d: Details): string[] {
   const bytes = (s: string): number => new TextEncoder().encode(s.trim()).length, out: string[] = [];
-  if (!slugged(d.maker) || !slugged(d.chip)) out.push('le fabricant et le nom de la puce');
+  const lacks = [!slugged(d.maker) && 'le fabricant', !slugged(d.chip) && 'le nom'].filter(Boolean);
+  if (lacks.length) out.push(`${lacks.join(' et ')} de la puce`);
   if (m.some((x) => !x.fr.trim() || !x.en.trim())) out.push('le nom d\'une mesure');
   if (m.some((x) => bytes(x.fr) > LABEL_BYTES || bytes(x.en) > LABEL_BYTES)) out.push('un nom de mesure plus court');
   if (d.ma > BUDGET[d.rail]) out.push('un courant que la Super peut donner');
