@@ -1,0 +1,23 @@
+---
+/* Ajouter une carte Click : la choisir, voir ce qu'elle donnera, proposer son fichier. `home` : la page des cartes ; `photos`, `shop` :
+ * les photos (lib/photos.ts) et, par référence, les fiches de la boutique.
+ * Le site apporte son en-tête, son pied et ses couleurs. Avant de construire : tools/gen_app.py et app/wasm/build.sh. */
+import './src/style.css';
+import { integrated } from './src/integrated.ts';
+import type { Photos } from './src/lib/photos.ts';
+interface Props { home: string; photos: Photos; shop: Record<string, string> }
+const { home, photos, shop } = Astro.props;
+const done = integrated().map((c) => c.mpn).join(',');
+---
+<main class="wrap click-app" id="click-app" data-done={done} data-photos={JSON.stringify(photos)} data-shop={JSON.stringify(shop)}>
+  <p class="beta">Page à l'essai. Rien ne part sans que vous le validiez sur GitHub, avec votre compte.</p>
+  <a id="home" class="back" href={home}>← Les cartes prises en charge</a>
+  <section id="v-cartes" aria-labelledby="h-cartes"><h1 id="h-cartes">Quelle <span class="hl">carte Click</span> avez-vous ?</h1><p class="sub">Capteur, écran, relais, moteur... Choisissez-la, et regardez ce qu'elle donnera.</p>
+    <div class="search"><input class="in" id="q" type="search" aria-label="Chercher une carte" placeholder="Température, relais, MIKROE-3444..." autocomplete="off" /><div class="chips" id="filters" role="group" aria-label="Sorte de carte"></div><p class="hint" id="count" aria-live="polite"></p></div>
+    <ul class="gallery" id="tiles"></ul><button class="btn more" id="more" type="button">Afficher plus de cartes</button></section>
+  <section id="v-integrer" aria-labelledby="t-name" hidden><a class="back" href="#cartes">← Choisir une autre carte</a><h1 id="t-name"></h1><p class="sub" id="t-sub"></p><p id="t-shop"></p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="modes" role="group" aria-label="Ce que montre le dessin"></div><div id="dial"></div><p class="hint" id="dial-hint"></p></div></div><div class="col list" id="items"></div></div>
+    <div class="savebar"><span class="state" id="state" aria-live="polite"></span><button class="btn" id="file" type="button">Voir le fichier</button><a class="btn primary" id="send" target="_blank" rel="noopener">Proposer la carte</a></div></section>
+  <noscript><p class="panel">Cette page a besoin de JavaScript : l'écran que vous y voyez est un vrai programme.</p></noscript>
+</main>
+<script>import './src/add.ts';</script>

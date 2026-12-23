@@ -1,0 +1,37 @@
+---
+/* Une carte prise en charge : ce qu'elle donne, comment la monter, et son écran à essayer si c'en est un. `photo`, `buy` : la photo
+ * et la fiche de la carte sur le site, s'il en a ; `mount` : les photos du montage, et où trouver les adaptateurs. */
+import './src/style.css';
+import type { Integrated } from './src/integrated.ts';
+import { BUS_TEXT, SORT_TEXT } from './src/lib/cards.ts';
+import ClickPhoto from './ClickPhoto.astro';
+interface Props { card: Integrated; home: string; screen: string; photo?: string | undefined; buy?: string | undefined; mount: { upright: string; flat: string; riser: string; corner: string } }
+const { card: c, home, screen, photo, buy, mount } = Astro.props;
+---
+<main class="wrap click-app">
+  <p class="beta">Page à l'essai.</p>
+  <a class="back" href={home}>← Les cartes prises en charge</a>
+  <section class="one"><ClickPhoto photo={photo} name={c.name} bus={c.bus} rail={c.rail} eager /><div>
+    <h1><span class="hl">{c.name}</span> dans Home Assistant</h1>
+    <p class="hint">{c.mpn} · {SORT_TEXT[c.sort].one} · {BUS_TEXT[c.bus]?.name ?? c.bus}</p>
+    <p class="sub">{c.screen ? `Un écran couleur de ${c.screen} points : la température du poêle, le dernier ordre envoyé, la radio ou le Wi-Fi, en direct. Dans Home Assistant, sa luminosité et sa mise en veille se règlent.` : `Ce qu'elle donne dans Home Assistant : ${c.gives.join(', ').toLowerCase()}.`}</p>
+    <p class={c.tested ? 'state good' : 'state'}>{c.tested ? `Essayée sur ${c.tested}` : c.screen ? 'Ce pilote n\'a pas encore été essayé sur une vraie carte' : 'Pas encore essayée sur une vraie carte'}</p>
+    {c.screen && <a class="btn" href={screen}>Dessiner ma vue</a>}
+    {buy && <a class="sold" href={buy}>Disponible dans la boutique</a>}
+  </div></section>
+
+  <section aria-labelledby="h-mount"><h2 id="h-mount">La monter</h2>
+    <p class="sub">Une Click ne se branche pas directement sur la carte ISNO Super : il lui faut un adaptateur, <a href={mount.riser}>le riser</a>. Avec <a href={mount.corner}>le corner</a> en plus, elle se couche à plat.</p>
+    <div class="doors"><figure><span class="photo wide"><img src={mount.upright} alt="Le riser enfiché debout dans le connecteur mikroBUS de la carte" width="1600" height="900" loading="lazy" /></span><figcaption class="hint">Debout : le riser seul.</figcaption></figure>
+      <figure><span class="photo wide"><img src={mount.flat} alt="Le corner dans le connecteur mikroBUS, et le riser couché à plat au-dessus de la carte" width="1600" height="900" loading="lazy" /></span><figcaption class="hint">À plat : le corner dans la carte, puis le riser dessus. Photos d'un prototype v1.0.</figcaption></figure></div>
+    <ol class="steps"><li>Débranchez la carte ISNO.</li><li>Enfichez le riser dans le connecteur mikroBUS de la carte (ou le corner, puis le riser).</li><li>Enfichez la Click dans le riser : les mêmes noms de broches face à face, GND avec GND, 3,3 V avec 3,3 V. À l'envers, elle peut griller.</li><li>Rebranchez. {c.screen ? "Un écran ne se reconnaît pas tout seul : choisissez-le" : "Vérifiez qu'elle est reconnue, ou choisissez-la"} dans l'interface du boîtier : Système, Carte sur le mikroBUS. Son pilote se télécharge, et elle apparaît dans Home Assistant.</li></ol>
+    <p class="hint">Vous ne voyez pas ce réglage ? Il arrive avec les prochaines versions stables d'OpenProfalux et d'OpenXtraflame.</p></section>
+{c.screen && <Fragment>
+  <section id="essayer" aria-labelledby="h-demo"><h2 id="h-demo">Essayez-le ici</h2><p class="sub">Appuyez, et regardez-le réagir. Le programme de l'écran lui-même tourne dans cette page. Une première version tourne sur une vraie carte ; celle-ci a passé nos essais sur ordinateur, pas encore sur la dalle.</p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="demo-firmware" role="group" aria-label="Le boîtier"></div>
+      <div class="module"><i class="pins"></i><div class="glass"><canvas id="oled" width="96" height="96" role="img" aria-label="Ce que montre l'écran"></canvas></div><i class="pins"></i><small>OLED C, 96 x 96 points</small></div><p class="hint" id="oled-state">Chargement…</p></div>
+      <div class="panel"><h3>Voir la veille sans attendre</h3><div class="chips" id="demo-speed" role="group" aria-label="Vitesse"></div></div></div>
+      <div class="col"><div class="panel"><h3>Il se passe quelque chose</h3><div class="chips" id="demo-actions"></div></div>
+        <div class="panel"><h3>Ses réglages</h3><p class="hint">Les mêmes dans Home Assistant et dans l'interface du boîtier.</p><div id="demo-settings"></div></div></div></div></section>
+  <script>import './src/demo-page.ts';</script></Fragment>}
+</main>

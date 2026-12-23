@@ -180,7 +180,9 @@ def screen_errors(screen, entities):
                 bad("%d points de haut au plus", GRAPH_H_MAX)
             if kind == GRAPH and w and column_ms(item) < COLUMN_MS:
                 bad("« span_s » trop court : %d ms par point au moins", COLUMN_MS)
-        if "range" in item and as_float(item["range"][0]) >= as_float(item["range"][1]):
+        if "range" in item and max(map(abs, item["range"])) >= FLOAT_MAX:
+            bad("un nombre trop grand dans « range »")
+        elif "range" in item and as_float(item["range"][0]) >= as_float(item["range"][1]):
             bad("« range » va du plus petit au plus grand")
         for name in [item[k] for k in ("color",) if k in item] + list(item.get("color_if", {}).values()):
             if name not in colors:

@@ -50,6 +50,7 @@ class Refusals(Screens):
         self.bad(["items", 1, "format"], "%.1f", "sans effet ici")
         self.bad(["items", 1, "range"], [-30, -110], "du plus petit au plus grand")
         self.bad(["items", 1, "range"], [1, 1.00000001], "du plus petit au plus grand")   # le même nombre, dans le boîtier
+        self.bad(["items", 1, "range"], [0, 10 ** 40], "trop grand")
         self.bad(["items", 1, "span_s"], 47, "trop court")
         self.bad(["items", 3, "color"], "fuchsia", "couleur inconnue")
         self.bad(["items", 3, "color_if"], {"room.alarm": "fuchsia"}, "couleur inconnue")
