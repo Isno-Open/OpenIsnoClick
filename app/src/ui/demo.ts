@@ -1,6 +1,6 @@
 /* La démonstration : l'écran entier, son vrai pilote, et un faux firmware qu'on fait réagir. */
 import { Engine } from '../lib/engine.ts';
-import { LABEL, newWorld, type World } from '../lib/sample.ts';
+import { FIRST, LABEL, newWorld, type World } from '../lib/sample.ts';
 import { FIRMWARES, type FirmwareId } from '../lib/types.ts';
 import { $, button, chip, el, fill, paint, visible } from './dom.ts';
 
@@ -8,11 +8,11 @@ const TICK = 500, FULL = 100;
 /* Même ordre que oic_setting_t (plugin/display/oic_show.h). */
 const SETTINGS = [{ label: 'Luminosité', unit: '%', max: 100 }, { label: 'Atténuer après', unit: 'min', max: 30, never: true }, { label: 'Luminosité atténuée', unit: '%', max: 100 }, { label: 'Éteindre après', unit: 'min', max: 60, never: true }] as const;
 const SPEEDS = [[1, 'Temps réel'], [60, 'Une minute par seconde']] as const;
-/** L'adresse s'affiche au démarrage (15 s au plus) : on la passe quand on change de boîtier, pas la première fois. */
+/** L'adresse s'affiche au démarrage (15 s au plus) : on la passe, pour montrer tout de suite ce que fait le boîtier. */
 const SKIP_MS = 16_000;
 
 export function demo(engine: Engine): void {
-  let fw: FirmwareId = 'openprofalux', world: World = newWorld(fw), now = 1000, speed = 1, owed = TICK, last = 0;
+  let fw: FirmwareId = FIRST, world: World = newWorld(fw), now = 1000, speed = 1, owed = TICK, last = 0;
   const { dim_after, dim, off_after } = FIRMWARES[fw].sleep, settings = [FULL, dim_after, dim, off_after];
   const step = (): void => { now += TICK; world.step(TICK, now); engine.show(now, (n) => world.value(n, now)); };
   function start(next: FirmwareId, skip: boolean): void {
@@ -43,5 +43,5 @@ export function demo(engine: Engine): void {
     while (owed >= TICK) { owed -= TICK; step(); }
     draw();
   }
-  start(fw, false); requestAnimationFrame(frame);
+  start(fw, true); requestAnimationFrame(frame);
 }

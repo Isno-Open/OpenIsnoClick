@@ -4,7 +4,7 @@ import { applyEdit, viewText } from '../lib/edit.ts';
 import { Engine, type Value } from '../lib/engine.ts';
 import { editFile, newFile, type Proposal } from '../lib/github.ts';
 import { currentViews, isAlways, itemLabel, judge, room, spanOf, turnsOf, viewErrors, type Span } from '../lib/rules.ts';
-import { exampleSource, LABEL, newWorld, scaleOf } from '../lib/sample.ts';
+import { exampleSource, FIRST, LABEL, newWorld, scaleOf } from '../lib/sample.ts';
 import { COLORS, FIRMWARES, ICONS, ITEM, KIND, MISSING, SIDE, type Entity, type FirmwareId, type Item, type ItemType, type Rules, type Turn, type View } from '../lib/types.ts';
 import { $, button, chip, copy, COPY_REFUSED, el, field, fill, fold, focusOn, group, link, paint, visible, type Child } from './dom.ts';
 
@@ -19,7 +19,7 @@ const COLOR_NAME: Record<string, string> = { white: 'blanc', grey: 'gris', dark:
 const RULES_MAX = 3, TICK = 500, FREE_PRIORITY = 40;
 
 export function design(engine: Engine): void {
-  let fw: FirmwareId = 'openprofalux', text = '', view: View | null = null, errors: string[] = [], selected = -1, turn = -1, now = 1000, last = 0, drawn = false, partial = false;
+  let fw: FirmwareId = FIRST, text = '', view: View | null = null, errors: string[] = [], selected = -1, turn = -1, now = 1000, last = 0, drawn = false, partial = false;
   let world = newWorld(fw), example: (n: string) => Value = () => undefined;
   const entities = (): Entity[] => FIRMWARES[fw].entities, entity = (n: string): Entity | undefined => entities().find((e) => e.name === n);
 
@@ -205,5 +205,5 @@ export function design(engine: Engine): void {
   $('pen-name').addEventListener('input', (e) => { const v = (e.target as HTMLInputElement).value.trim(); change((x) => { x.screen = v; }, 'live'); choices(); });
   $('pen-copy').addEventListener('click', (e) => { void copy(text, e.currentTarget as HTMLButtonElement, area()); });
   $('pen-send').addEventListener('click', (e) => { if ((e.currentTarget as HTMLElement).dataset.paste) void copy(text, null, area()).then((ok) => { if (!ok) { $('pen-state').textContent = COPY_REFUSED; $('pen-state').className = 'state todo'; } }); });
-  pointer(); open('openprofalux', 'shutter'); requestAnimationFrame(frame);
+  pointer(); open(FIRST, Object.keys(FIRMWARES[FIRST].screens).find((n) => n !== 'network')); requestAnimationFrame(frame);
 }

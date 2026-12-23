@@ -2,7 +2,10 @@
  * essais, leur seul fichier suffit. `cards.json` : toutes les autres, leur nom et leur sorte. */
 import catalog from '../../cards.json' with { type: 'json' };
 import { clickErrorsOf } from './schema.ts';
+import { fold, matches, squash } from './search.ts';
 import { parseYaml, scalar } from './yaml.ts';
+
+export { matches };
 
 export const SORT = { measure: 'measure', screen: 'screen', light: 'light', relay: 'relay', motor: 'motor', button: 'button', voltage: 'voltage', sound: 'sound', radio: 'radio', technical: 'technical' } as const;
 export type Sort = (typeof SORT)[keyof typeof SORT];
@@ -26,11 +29,7 @@ const FRENCH: [RegExp, string][] = [
   [/air|gas|voc|smoke|ozone|no2|\bco\b/i, 'air gaz fumee qualite'], [/colou?r/i, 'couleur'], [/prox|distance|rang|lidar|ultrasonic/i, 'proximite distance presence'], [/current|ammeter/i, 'courant intensite amperemetre'], [/volt|adc/i, 'tension'], [/power|energy|watt/i, 'puissance energie'],
   [/accel|gyro|imu|dof/i, 'mouvement acceleration gyroscope'], [/compass|magnet|hall/i, 'boussole aimant magnetique'], [/angle|inclino|rotary/i, 'angle inclinaison rotation'], [/weight|load ?cell|force/i, 'poids force balance'], [/water|moisture|soil|level|liquid/i, 'eau humidite sol niveau'],
   [/heart|ecg|pulse|spo2/i, 'coeur sante pouls'], [/batt|charger/i, 'pile batterie chargeur'], [/fan/i, 'ventilateur'], [/motor|stepper|servo/i, 'moteur'], [/pir|motion|presence/i, 'mouvement presence detecteur'], [/gps|gnss/i, 'gps position'], [/clock|rtc/i, 'horloge heure'], [/key|touch/i, 'touche tactile clavier']];
-export const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const squash = (s: string): string => fold(s).replace(/[^a-z0-9]/g, '');
 const searchable = (name: string, mpn: string, sort: Sort): string => [fold(name), squash(name), fold(mpn), squash(mpn), SORT_TEXT[sort].words, ...FRENCH.filter(([re]) => re.test(name)).map(([, w]) => w)].join(' ');
-/** Chaque mot cherché doit s'y trouver, accents et espaces compris ou non. */
-export const matches = (c: Card, q: string): boolean => c.search.includes(squash(q)) || fold(q).split(/\s+/).filter(Boolean).every((w) => c.search.includes(w) || (w.length > 3 && w.endsWith('s') && c.search.includes(w.slice(0, -1))));
 
 export function allCards(known: Catalog, done: ReadonlySet<string>): Card[] {
   const ready = new Map(known.drivers.map((d) => [d.mpn, d]));

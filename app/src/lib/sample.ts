@@ -60,7 +60,9 @@ function openXtraflame(): World {
   };
 }
 const WORLD = { openprofalux: openProfalux, openxtraflame: openXtraflame } satisfies Record<FirmwareId, () => World>;
-export const LABEL = { openprofalux: 'OpenProfalux', openxtraflame: 'OpenXtraflame' } satisfies Record<FirmwareId, string>;
+/** Ce que chaque firmware fait, dit au visiteur : il cherche son usage, pas un nom de projet. L'ordre est celui de l'affichage. */
+export const LABEL: Record<FirmwareId, string> = { openxtraflame: 'Poêle à granulés', openprofalux: 'Volets et radio' };
+export const FIRST: FirmwareId = 'openxtraflame';
 export const newWorld = (fw: FirmwareId): World => WORLD[fw]();
 
 /* Pour l'aperçu d'une vue : chaque donnée déclarée a un exemple plausible, même quand la démonstration ne la joue pas. */

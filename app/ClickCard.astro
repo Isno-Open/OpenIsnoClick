@@ -1,0 +1,31 @@
+---
+/* Une carte prise en charge : ce qu'elle donne, comment la poser, et son écran à essayer si c'en est un. */
+import './src/style.css';
+import type { Integrated } from './src/integrated.ts';
+import { BUS_TEXT, SORT_TEXT } from './src/lib/cards.ts';
+import { board } from './src/ui/dial.ts';
+interface Props { card: Integrated; home: string; screen: string }
+const { card: c, home, screen } = Astro.props;
+---
+<main class="wrap click-app">
+  <p class="beta">Page à l'essai.</p>
+  <a class="back" href={home}>← Les cartes prises en charge</a>
+  <section class="one"><span class="art" set:html={board(c.bus, c.rail, true)} /><div>
+    <h1><span class="hl">{c.name}</span> dans Home Assistant</h1>
+    <p class="hint">{c.mpn} · {SORT_TEXT[c.sort].one} · {BUS_TEXT[c.bus]?.name ?? c.bus}</p>
+    <p class="sub">{c.screen ? `Un écran couleur de ${c.screen} points : la température du poêle, le dernier ordre envoyé, la radio ou le Wi-Fi, en direct. Dans Home Assistant, sa luminosité et sa mise en veille se règlent.` : `Ce qu'elle donne dans Home Assistant : ${c.gives.join(', ').toLowerCase()}.`}</p>
+    <p class={c.tested ? 'state good' : 'state'}>{c.tested ? `Essayée sur ${c.tested}` : 'Pas encore essayée sur une vraie carte'}</p>
+    <h2>La poser</h2>
+    <ol class="steps"><li>Carte ISNO éteinte, enfichez la Click sur le mikroBUS.</li><li>Rallumez. {c.screen ? "Un écran ne se reconnaît pas tout seul : choisissez-le" : "Vérifiez qu'elle est reconnue, ou choisissez-la"} dans l'interface du boîtier : Système, Carte sur le mikroBUS.</li><li>Le boîtier télécharge son pilote, et elle apparaît dans Home Assistant.</li></ol>
+    <p class="hint">Vous ne voyez pas ce réglage ? Il arrive avec les prochaines versions stables d'OpenProfalux et d'OpenXtraflame.</p>
+    {c.screen && <a class="btn" href={screen}>Dessiner ma vue</a>}
+  </div></section>
+{c.screen && <Fragment>
+  <section id="essayer" aria-labelledby="h-demo"><h2 id="h-demo">Essayez-le ici</h2><p class="sub">Appuyez, et regardez-le réagir. Le programme de l'écran lui-même tourne dans cette page. Il a passé nos essais sur ordinateur, pas encore sur une vraie dalle.</p>
+    <div class="layout"><div class="col"><div class="stage"><div class="seg" id="demo-firmware" role="group" aria-label="Le boîtier"></div>
+      <div class="module"><i class="pins"></i><div class="glass"><canvas id="oled" width="96" height="96" role="img" aria-label="Ce que montre l'écran"></canvas></div><i class="pins"></i><small>OLED C, 96 x 96 points</small></div><p class="hint" id="oled-state">Chargement…</p></div>
+      <div class="panel"><h3>Voir la veille sans attendre</h3><div class="chips" id="demo-speed" role="group" aria-label="Vitesse"></div></div></div>
+      <div class="col"><div class="panel"><h3>Il se passe quelque chose</h3><div class="chips" id="demo-actions"></div></div>
+        <div class="panel"><h3>Ses réglages</h3><p class="hint">Les mêmes dans Home Assistant et dans l'interface du boîtier.</p><div id="demo-settings"></div></div></div></div></section>
+  <script>import './src/demo-page.ts';</script></Fragment>}
+</main>
