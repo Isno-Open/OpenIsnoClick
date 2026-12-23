@@ -1,16 +1,22 @@
-/* La dalle, face à un écran qui retient ce qu'on lui envoie. */
+/* Un écran entier, comme dans son pilote (oic_display.c) : une dalle qui retient ce qu'on lui envoie, et un firmware qui
+ * répond aux entités. Les vues sont celles de test/fixtures/display/demo, passées par le vrai générateur. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "oic_panel.h"
+#include "oic_plugin.h"
 
 #define W 24
 #define H 20   /* pas un multiple d'une bande : la dernière est plus courte */
+#define SECOND 1000u
+#define MINUTE (60 * SECOND)
 static int s_fail;
 #define CHECK(c, what) do { if (!(c)) { s_fail = 1; printf("ÉCHEC l.%d : %s\n", __LINE__, what); } } while (0)
 
-static struct { uint8_t ram[H * W * 2]; unsigned x, y, w, h, at, sends; int light, lights; bool broken, dark_when_sent; } d;
+/* --- La dalle, et sa colle ------------------------------------------------------------------------------------ */
+static struct { uint8_t ram[H * W * 2]; unsigned x, y, w, h, at, sends, starts, stops; int light, lights; bool broken, dark_when_sent; } d;
+static bool start(void) { d.starts++; return true; }
+static void stop(void) { d.stops++; }
 static bool window(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
     if (d.broken) return false;
     CHECK(x + w <= W && y + h <= H, "zone hors de la dalle");
@@ -26,76 +32,141 @@ static bool pixels(const uint8_t *px, size_t len) {
     return true;
 }
 static bool brightness(uint8_t percent) { if (d.broken) return false; d.light = percent; d.lights++; return true; }
-static const oic_plugin_t PLUGIN = { .kind = OIC_KIND_DISPLAY, .window = window, .pixels = pixels, .brightness = brightness };
-
-static float s_level = 50;
-static const char *s_pick = "bar";
-static uint8_t s_light = 100;
-static bool source(const char *entity, oic_value_t *out, void *ctx) { (void)entity; (void)ctx; out->number = s_level; return true; }
-static const char *pick(uint8_t *light, void *ctx) { (void)ctx; *light = s_light; return s_pick; }
-static const oic_display_t DISPLAY = { source, pick, NULL };
-
-/* Une barre dans la bande du milieu ; une courbe ; un écran d'une autre taille. */
-static const oic_widget_t BAR[] = { { .type = OIC_WIDGET_BAR, .x = 0, .y = 9, .w = W, .h = 4, .color = 0x1234, .high = 100, .entity = "level" } };
-static const oic_widget_t GRAPH[] = { { .type = OIC_WIDGET_GRAPH, .w = W, .h = H, .color = 0x4321, .high = 100, .column_ms = 500, .entity = "level" } };
-static const oic_screen_t SCREENS[] = { { "bar", W, H, BAR, 1 }, { "graph", W, H, GRAPH, 1 }, { "large", 96, 96, BAR, 1 } };
-
-static void same(oic_panel_t *p, const char *what) {
-    uint8_t *copy = malloc(sizeof d.ram);
-    oic_panel_copy(p, copy);
-    CHECK(memcmp(copy, d.ram, sizeof d.ram) == 0, what);
-    free(copy);
+const oic_plugin_t *oic_plugin_entry(const oic_host_t *host) {
+    static const oic_plugin_t GLUE = { .kind = OIC_KIND_DISPLAY, .start = start, .stop = stop, .window = window, .pixels = pixels, .brightness = brightness };
+    (void)host;
+    return &GLUE;
 }
-static bool tick(oic_panel_t *p, uint32_t now) { d.sends = 0; d.lights = 0; return oic_panel_tick(p, &DISPLAY, now); }
+const oic_click_t OIC_CLICK = { .id = "demo", .width = W, .height = H };
 
-int main(void) {
+/* --- Le firmware ------------------------------------------------------------------------------------------------ */
+static struct { const char *alarm, *state, *seen; float level, seen_at; } f = { OIC_OFF, "idle", NULL, 50, 0 };
+static bool word(const char *w, oic_value_t *out) { if (w) strcpy(out->text, w); return w != NULL; }
+static bool value(const char *entity, oic_value_t *out) {
+    if (strcmp(entity, "room.alarm") == 0) return word(f.alarm, out);
+    if (strcmp(entity, "room.state") == 0) return word(f.state, out);
+    if (strcmp(entity, "room.seen") == 0) { out->number = f.seen_at; return word(f.seen, out); }
+    if (strcmp(entity, "room.opening") == 0) { out->number = f.level; return true; }
+    CHECK(false, entity);
+    return false;
+}
+static int s_blocks, s_left = -1;   /* mémoire prise ; s_left : combien de demandes réussissent encore */
+static void *take(size_t size) { if (s_left == 0) return NULL; if (s_left > 0) s_left--; s_blocks++; return calloc(1, size); }
+static void give(void *memory) { s_blocks--; free(memory); }
+static oic_host_t s_host = { .abi = OIC_PLUGIN_ABI, .firmware = "demo", .value = value, .alloc = take, .release = give };
+
+const oic_plugin_t *oic_display_entry(const oic_host_t *host);
+static const oic_plugin_t *p;
+static bool show(uint32_t now) { d.sends = 0; d.lights = 0; return p->show(now); }
+static void same(const char *what) {
+    uint8_t copy[sizeof d.ram];
+    CHECK(p->copy(copy) && memcmp(copy, d.ram, sizeof copy) == 0, what);
+}
+/* La vue montrée se reconnaît à la hauteur de sa barre : alert 6, order 8, rest 4. */
+static int height(void) { int n = 0; for (int y = 0; y < H; y++) n += d.ram[2 * y * W] || d.ram[2 * y * W + 1]; return n; }
+enum { REST = 4, ALERT = 6, ORDER = 8 };
+#define SHOWS(now, view, percent, what) do { CHECK(show(now) && d.light == (percent) && (!(percent) || height() == (view)), what); } while (0)
+
+static void drawing(void) {
+    uint8_t copy[sizeof d.ram], black[sizeof d.ram] = { 0 };
     memset(d.ram, 0xEE, sizeof d.ram);
     d.light = -1;
-    CHECK(!oic_panel_new(&PLUGIN, W, H + 1, SCREENS, 3), "aucun écran de cette taille : refusé");
-    oic_panel_t *p = oic_panel_new(&PLUGIN, W, H, SCREENS, 3);
-    CHECK(p, "prête");
-    if (!p) return 1;
-    CHECK(tick(p, 0) && d.sends == 3 && d.light == 100, "tout part la première fois");
+    CHECK(p->start() && s_blocks == 0 && !p->copy(copy), "rien de pris ni de montré avant la première image");
+    CHECK(show(SECOND) && d.sends == 3 && d.light == 100, "tout part la première fois");
     CHECK(d.dark_when_sent, "la dalle s'allume une fois l'image arrivée");
-    same(p, "la dalle montre ce que le moteur a dessiné");
-    CHECK(tick(p, 500) && d.sends == 0 && d.lights == 0, "rien de changé : rien n'est envoyé");
-    s_level = 80;
-    CHECK(tick(p, 1000) && d.sends == 1, "une seule bande change : une seule part");
-    same(p, "après un changement");
-
-    s_pick = "graph";
-    CHECK(tick(p, 1500) && d.sends == 2, "un autre écran : la bande noire des deux ne repart pas");
-    same(p, "l'autre écran");
-    int columns = 0;
-    for (int x = 0; x < W; x++) { bool lit = false; for (int y = 0; y < H; y++) lit |= d.ram[2 * (y * W + x)]; columns += lit; }
-    CHECK(columns == 4, "sa courbe avançait pendant que l'autre était montré");
-
-    s_light = 0;
-    CHECK(tick(p, 2000) && d.light == 0 && d.sends == 0, "éteinte : rien à envoyer");
-    uint8_t copy[H * W * 2], black[H * W * 2] = { 0 };
-    oic_panel_copy(p, copy);
-    CHECK(memcmp(copy, black, sizeof black) == 0, "éteinte, elle ne montre rien");
-    s_light = 30;
-    CHECK(tick(p, 2500) && d.light == 30, "rallumée, atténuée");
-    same(p, "rallumée sur l'image à jour");
-
-    s_pick = "bar";   /* une panne ne touche qu'une bande, mais les autres sont peut-être perdues aussi */
-    CHECK(tick(p, 2600), "retour au premier écran");
+    same("la dalle montre ce que le moteur a dessiné");
+    CHECK(show(SECOND + 500) && d.sends == 0 && d.lights == 0, "rien de changé : rien n'est envoyé");
+    f.level = 80;
+    CHECK(show(2 * SECOND) && d.sends == 1, "une seule bande change : une seule part");
+    same("après un changement");
     d.broken = true;
-    s_level = 10;
-    CHECK(!tick(p, 3000), "une panne se dit");
-    oic_panel_copy(p, copy);
-    CHECK(memcmp(copy, black, sizeof black) == 0, "on ne sait plus ce qu'elle montre");
+    f.level = 10;
+    CHECK(!show(3 * SECOND), "une panne se dit");
+    CHECK(p->copy(copy) && memcmp(copy, black, sizeof black) == 0, "on ne sait plus ce qu'elle montre");
     d.broken = false;
     memset(d.ram, 0xEE, sizeof d.ram);
-    CHECK(tick(p, 3500) && d.sends == 3, "après une panne, tout repart");
-    same(p, "après une panne");
+    CHECK(show(4 * SECOND) && d.sends == 3, "après une panne, tout repart");
+    same("après une panne");
+    CHECK(show(700 * SECOND) && d.light == 0 && d.sends == 0, "éteinte : rien à envoyer");
+    CHECK(p->copy(copy) && memcmp(copy, black, sizeof black) == 0, "éteinte, elle ne montre rien");
+    p->stop();
+    CHECK(d.stops == 1 && s_blocks == 0 && !p->copy(copy), "arrêtée : la colle endormie, la mémoire rendue");
+}
 
-    s_pick = "nothing";
-    CHECK(tick(p, 4000) && d.light == 0, "écran inconnu : éteinte");
-    s_pick = NULL;
-    CHECK(tick(p, 4500) && d.light == 0, "rien à montrer : éteinte");
-    oic_panel_free(p);
-    if (!s_fail) puts("Dalle : OK");
+static void turns(void) {
+    const uint32_t t = 0u - 5 * SECOND;   /* l'horloge fait le tour pendant l'essai */
+    CHECK(p->start(), "repart");
+    SHOWS(t, REST, 100, "la vue de repos");
+    f.seen = "14:32"; f.seen_at = 7;
+    SHOWS(t + 1 * SECOND, ORDER, 100, "un changement donne son tour à une vue");
+    SHOWS(t + 10 * SECOND, ORDER, 100, "elle le garde");
+    SHOWS(t + 11 * SECOND, REST, 100, "puis le rend");
+    f.seen = "il y a 1 min";
+    SHOWS(t + 12 * SECOND, REST, 100, "une date qui se redit autrement n'est pas un changement");
+    f.seen_at = 8;
+    SHOWS(t + 13 * SECOND, ORDER, 100, "le même événement, une seconde fois");
+    f.state = "running";
+    SHOWS(t + 30 * SECOND, ORDER, 100, "tant que la condition est vraie");
+    f.alarm = OIC_ON;
+    SHOWS(t + 31 * SECOND, ALERT, 100, "la première de la liste passe devant");
+    f.alarm = OIC_OFF;
+    SHOWS(t + 32 * SECOND, ORDER, 100, "sans « for_s », elle rend son tour aussitôt");
+    f.state = "idle";
+    SHOWS(t + 33 * SECOND, ORDER, 100, "la durée part de la fin de la condition");
+    SHOWS(t + 41 * SECOND, ORDER, 100, "et dure");
+    SHOWS(t + 42 * SECOND, REST, 100, "puis s'arrête");
+    p->stop();
+}
+
+static void sleeps(void) {
+    f.seen = NULL; f.seen_at = 0;
+    const uint32_t t = 0u - 2 * MINUTE;
+    CHECK(p->start(), "repart");
+    SHOWS(t, REST, 100, "vive au départ");
+    SHOWS(t + 59 * SECOND, REST, 100, "une minute");
+    SHOWS(t + 1 * MINUTE, REST, 20, "puis atténuée");
+    SHOWS(t + 10 * MINUTE - 1, REST, 20, "dix minutes");
+    SHOWS(t + 10 * MINUTE, REST, 0, "puis éteinte");
+    f.alarm = OIC_ON;
+    SHOWS(t + 11 * MINUTE, ALERT, 100, "une alarme la rallume");
+    SHOWS(t + 90 * MINUTE, ALERT, 100, "et la garde vive");
+    f.alarm = OIC_OFF;
+    SHOWS(t + 91 * MINUTE, REST, 0, "l'alarme passée, elle se rendort");
+    f.state = "running";
+    SHOWS(t + 92 * MINUTE, ORDER, 20, "en marche, elle reste lisible");
+    f.state = "idle";
+    f.level = 33;
+    SHOWS(t + 200 * MINUTE, REST, 100, "une valeur surveillée change : vive");
+    SHOWS(t + 201 * MINUTE, REST, 20, "et ainsi de suite");
+    SHOWS(t + 230 * MINUTE, REST, 0, "éteinte");
+    SHOWS(t + 200 * MINUTE + 5 * SECOND, REST, 0, "50 jours plus tard, l'horloge a fait le tour : elle le reste");
+    p->stop();
+}
+
+static void refusals(void) {
+    CHECK(p->start(), "repart");
+    for (int n = 0; n < 9; n++) {   /* chaque demande de mémoire, refusée à son tour */
+        s_left = n;
+        const bool ok = p->show(SECOND);
+        s_left = -1;
+        CHECK(ok || s_blocks == 0, "sans mémoire : tout est rendu");
+        if (ok) { CHECK(n > 5, "une demande refusée est passée inaperçue"); break; }
+        CHECK(n < 8, "jamais assez de mémoire");
+    }
+    p->stop();
+    s_host.firmware = "unknown";
+    CHECK(p->start() && !show(SECOND), "un firmware sans vue : dit, pas inventé");
+    p->stop();
+    CHECK(s_blocks == 0, "rien n'est perdu");
+}
+
+int main(void) {
+    p = oic_display_entry(&s_host);
+    CHECK(p->kind == OIC_KIND_DISPLAY && p->window && p->show && p->copy, "la colle, et ce qui s'y ajoute");
+    drawing();
+    turns();
+    sleeps();
+    refusals();
+    if (!s_fail) puts("Écran entier : OK");
     return s_fail;
 }

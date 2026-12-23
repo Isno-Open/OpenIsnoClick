@@ -109,11 +109,11 @@ Un pilote s'exécute depuis la flash : il ne coûte en mémoire vive que ses var
 
 La liste est dans [clicks/](clicks), et celle des pilotes publiés dans la [dernière release](https://github.com/Isno-Open/OpenIsnoClick/releases/latest). Pour en ajouter une : [CONTRIBUTING.md](CONTRIBUTING.md). Une application le fera sans écrire de YAML : [app/README.md](app/README.md).
 
-**État au 22/12/2026** : les pilotes passent leurs essais avec une puce simulée, sur PC et dans l'émulateur. **Pas encore essayés sur une vraie carte.** Le téléchargement, l'écriture en flash et le chargement passent aussi dans l'émulateur. L'écran OLED C aussi, jusqu'à l'envoi de l'image.
+**État au 23/12/2026** : l'**Ambient 6 est reconnue sur une vraie ISNO Super**, qui a téléchargé son pilote et l'exécute ; la justesse de sa mesure n'est pas encore vérifiée. L'OLED C passe ses essais sur PC et dans l'émulateur, pas encore sur une vraie dalle.
 
 ## Écrans décrits, comme les cartes de Home Assistant
 
-Un écran est **un fichier YAML**, à la manière des tableaux de bord de Home Assistant : chaque élément a un `type` et se relie à une **donnée du firmware**. Un moteur commun ([oic_view.h](openisnoclick/include/oic_view.h)) le dessine.
+Un écran est **un fichier YAML**, à la manière des tableaux de bord de Home Assistant : chaque élément a un `type` et se relie à une **donnée du firmware**. **Les vues et le dessin voyagent avec le pilote de l'écran** ([plugin/display](plugin/display)) : le firmware ne sait rien de ce qui est montré, il répond quand on lui demande la valeur d'une donnée. Corriger ou ajouter une vue ne demande donc pas de nouveau firmware.
 
 ![Radio en direct, volet qui descend, poêle : trois écrans de 96 x 96 points](docs/screens.png)
 
@@ -125,7 +125,7 @@ size: [96, 96]
 items:
   - { type: entity, entity: stove.room_temp, at: [48, 13], align: center, scale: 3, format: "%.1f°" }
   - { type: gauge, entity: stove.smoke_temp, at: [2, 40], size: [44, 22], range: [0, 300], color: orange, color_if: { stove.alarm.active: red } }
-  - { type: icon, icon: flame, at: [88, 0], color: orange, when: { stove.state: work } }
+  - { type: icon, icon: flame, at: [88, 0], color: orange, when: { stove.state: [work] } }
   - { type: entity, entity: stove.state, at: [48, 87], align: center, words: { work: EN MARCHE, standby: VEILLE } }
 ```
 
@@ -138,34 +138,55 @@ items:
 | `shutter` | un volet dans sa fenêtre | `entity` (une ouverture en %), `size` |
 | `icon`, `box` | une icône, un rectangle plein | `icon`, ou `size` |
 
-- **Une condition** : `when: { stove.state: work }` ne montre l'élément que dans cet état ; `color_if: { stove.alarm.active: red }` change sa couleur.
+- **Une condition** : `when: { stove.state: [work] }` ne montre l'élément que dans ces états (`missing` : pas de valeur en ce moment) ; `color_if: { stove.alarm.active: red }` change sa couleur.
 - **Des mots** : `words` traduit les états, `empty` remplace le texte quand une valeur manque (sinon `--`).
 - **Un texte** se cale avec `align` (`left`, `center`, `right`), s'agrandit avec `scale`, et se coupe avec `..` au-delà de `width`. La police n'a pas d'accents : « É » s'écrit « E ».
 - **Les couleurs et les icônes** sont dans [schema/screen.yaml](schema/screen.yaml). Une icône s'y dessine en huit lignes de `#` et de `.`, sans code.
 
-Tout est vérifié à la construction (données, place, états, couleurs), et rien n'est interprété dans le boîtier. **Voir un écran sans boîtier**, dessiné par le moteur du firmware :
+### Quelle vue, et quand
+
+Les vues d'un firmware sont dans [screens/](screens), un dossier par firmware. `display.yaml` dit laquelle montrer, et quand la dalle s'éteint :
+
+```yaml
+turns:   # la première dont la condition est vraie
+  - { screen: shutter, when: { order.move: [opening, closing] }, changed: [order.time], for_s: 10 }
+  - { screen: radio-live }
+sleep:   # vive après un changement, puis atténuée, puis éteinte : un OLED garde la trace d'une image fixe
+  wake: [order.time, rx.last.time]
+  bright_s: 60
+  dim: 20
+  off_s: 600
+```
+
+- **Un tour** vient tant que `when` est vrai, ou quand une donnée de `changed` change, et dure encore `for_s` secondes. Le dernier est sans condition.
+- **`bright`** garde la dalle vive tant qu'une condition est vraie (une alarme) ; **`lit`** l'empêche de s'éteindre (un poêle en marche).
+- **`source`** désigne les données du firmware, dans son dépôt, à un commit précis. Une vue qui demande une donnée que le firmware n'a pas est refusée. Sur un boîtier plus ancien, une donnée inconnue est simplement sans valeur.
+
+Tout est vérifié à la construction (données, place, états, couleurs), et rien n'est interprété dans le boîtier. **Voir une vue sans boîtier**, dessinée par le vrai moteur :
 
 ```bash
-python3 tools/gen_screen.py check entities.yaml carte.json ecran.yaml
-python3 tools/preview_screen.py ecran.png entities.yaml carte.json valeurs.yaml ecran.yaml
+python3 tools/gen_screen.py check                       # toutes les vues, contre les données publiées de chaque firmware
+python3 tools/preview_screen.py vue.png entities.yaml carte.json valeurs.yaml screens/openprofalux/shutter.yaml
 ```
 
-Le firmware donne ses écrans à la construction (`OIC_SCREENS`), et deux fonctions : la valeur d'une donnée, et l'écran à montrer en ce moment avec sa luminosité.
+### Dans un firmware
+
+Une seule fonction, la même pour toutes les vues et toutes les dalles : la valeur d'une donnée de son `entities.yaml`.
 
 ```c
-static const oic_display_t DISPLAY = { .source = value, .pick = pick };
-static const oic_host_calls_t CALLS = { .get = oic_https_get, .on_value = on_value, .display = &DISPLAY };
+static bool value(const char *entity, oic_value_t *out) { /* un nombre, le rang d'un état, un texte ; faux : pas de valeur */ }
+
+static const oic_host_calls_t CALLS = { .get = oic_https_get, .on_value = on_value, .value = value };
 oic_start("oled-c-click", &CALLS);   // un écran ne se reconnaît pas seul : il se choisit
-oic_refresh();                       // quelque chose a changé : redessine tout de suite
 ```
 
-Le pilote de l'écran se télécharge comme les autres. Tous les écrans de sa taille restent à jour, même cachés : une courbe n'a pas de trou quand on y revient. Seules les bandes qui ont changé partent vers la dalle.
+Toutes les vues restent à jour, même cachées : une courbe n'a pas de trou quand on y revient. Seules les bandes qui ont changé partent vers la dalle. En mémoire vive, il faut une bande de 1,5 Ko et l'état des vues ; l'image entière n'y est jamais.
 
 ## Premiers usages
 
 | Carte Click | OpenProfalux | OpenXtraflame | OpenRFTest |
 |---|---|---|---|
-| OLED C (écran) | radio en direct, volet animé après un ordre | à venir : état du poêle, températures, puissance | à venir : réception seule, coupé par défaut |
+| OLED C (écran) | radio en direct, volet animé après un ordre | état du poêle, températures, puissance | à venir : réception seule, coupé par défaut |
 | Capteurs I2C (premier : la Click Ambient 6, MIKROE-3444) | à venir : mesures dans Home Assistant | à venir : idem, plus sonde d'ambiance | non prévu |
 
 ## Plus tard

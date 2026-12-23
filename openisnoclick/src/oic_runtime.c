@@ -11,8 +11,8 @@
 
 #define RELEASES "https://github.com/Isno-Open/OpenIsnoClick/releases/latest/download/"
 /* Un index par contrat : une Click publiée pour un firmware plus récent n'y est pas. */
-#define INDEX_URL RELEASES "index-3.txt"
-_Static_assert(OIC_PLUGIN_ABI == 3, "INDEX_URL suit le contrat");
+#define INDEX_URL RELEASES "index-4.txt"
+_Static_assert(OIC_PLUGIN_ABI == 4, "INDEX_URL suit le contrat");
 
 typedef struct { oic_on_offer_t on_offer; void *ctx; } filter_t;
 static void keep_fitting(const oic_offer_t *o, void *ctx) {
@@ -40,7 +40,6 @@ void oic_network_ready(void) {}
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
 bool oic_order(uint32_t run, uint32_t entity, float value) { (void)run; (void)entity; (void)value; return false; }
 bool oic_info(oic_info_t *out) { (void)out; return false; }
-void oic_refresh(void) {}
 uint8_t *oic_screen_copy(uint16_t *width, uint16_t *height) { (void)width; (void)height; return NULL; }
 
 #else
@@ -88,7 +87,6 @@ static struct {
     oic_host_calls_t calls;
     const oic_plugin_t *plugin;        /* le pilote chargé, qu'il serve ou non */
     const oic_click_t *click;          /* sa déclaration, en flash */
-    oic_panel_t *panel;                /* un écran en marche ; la tâche y touche seule, sous s_draw */
     known_t *known;
     size_t known_count;
     int64_t index_at, retry_at;        /* 0 : jamais lu ; pas d'attente */
@@ -113,7 +111,7 @@ static struct {
 /* Réveille la tâche : un arrêt, un ordre, le réseau. Jamais détruit : un ordre peut arriver d'une autre tâche au moment où
  * la Click s'arrête, et un réveil pour rien ne coûte qu'un tour. */
 static SemaphoreHandle_t s_wake;
-/* Pendant que la dalle se dessine ou se copie. Jamais détruit non plus. */
+/* Pendant qu'un écran se dessine, se copie ou s'arrête. Jamais détruit non plus. */
 static SemaphoreHandle_t s_draw;
 /* La Click en marche, et les ordres qu'elle attend, pour les autres tâches : la déclaration d'origine disparaît avec son pilote. */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -198,7 +196,27 @@ static bool h_pwm(oic_pin_t p, uint32_t hz, float duty) {
     const uint32_t top = 1u << PWM_BITS;
     return ledc_set_duty(LEDC_LOW_SPEED_MODE, PWM_CHANNEL, (uint32_t)(duty * (float)top + 0.5f)) == ESP_OK && ledc_update_duty(LEDC_LOW_SPEED_MODE, PWM_CHANNEL) == ESP_OK;
 }
-static const oic_host_t HOST = { OIC_PLUGIN_ABI, h_i2c, h_spi_setup, h_spi, h_pin_output, h_pin_input, h_pin_read, h_delay_us, h_pwm };
+/* Pour un écran : la valeur d'une de nos entités. Le firmware donne un rang ; le pilote reçoit le mot, qui ne bouge pas
+ * quand une liste s'allonge. */
+static bool h_value(const char *entity, oic_value_t *out) {
+    *out = (oic_value_t){ 0 };
+    for (size_t i = 0; s.calls.value && i < OIC_FIRMWARE_ENTITY_COUNT; i++) {
+        const oic_entity_t *e = &OIC_FIRMWARE_ENTITIES[i];
+        if (strcmp(e->name, entity) != 0) continue;
+        if (!s.calls.value(entity, out)) return false;
+        if (e->kind == OIC_KIND_BINARY) strcpy(out->text, out->number != 0 ? OIC_ON : OIC_OFF);
+        if (e->kind != OIC_KIND_ENUM) return true;
+        if (!(out->number >= 0 && out->number < e->value_count)) return false;
+        strlcpy(out->text, e->values[(size_t)out->number], sizeof out->text);
+        return true;
+    }
+    return false;
+}
+static void *h_alloc(size_t size) { return calloc(1, size); }
+static const oic_host_t HOST = {
+    .abi = OIC_PLUGIN_ABI, .i2c = h_i2c, .spi_setup = h_spi_setup, .spi = h_spi, .pin_output = h_pin_output, .pin_input = h_pin_input,
+    .pin_read = h_pin_read, .delay_us = h_delay_us, .pwm = h_pwm, .firmware = OIC_FIRMWARE, .value = h_value, .alloc = h_alloc, .release = free,
+};
 
 /* --- Reconnaître ------------------------------------------------------------------------------------- */
 
@@ -230,7 +248,7 @@ static void forget_index(void) {
 }
 static void keep(const oic_offer_t *o, void *ctx) {
     (void)ctx;
-    if ((o->display && !s.calls.display) || !(automatic() ? o->id_mask && o->i2c_address : strcmp(o->id, s.wanted) == 0)) return;
+    if ((o->display && !s.calls.value) || !(automatic() ? o->id_mask && o->i2c_address : strcmp(o->id, s.wanted) == 0)) return;
     known_t *grown = realloc(s.known, (s.known_count + 1) * sizeof *grown);
     if (!grown) return;
     s.known = grown;
@@ -272,7 +290,7 @@ static void load(void) {
     if (!oic_store_slot(&slot) || oic_loader_open(slot, NULL, &HOST, &s.plugin, &s.click) != ESP_OK) return;
     const oic_plugin_t *p = s.plugin;
     const bool sensor = p->kind == OIC_KIND_SENSOR && (p->read || p->write) && s.click->entity_count <= VALUES_MAX;
-    const bool screen = p->kind == OIC_KIND_DISPLAY && p->window && p->pixels && p->brightness && s.click->width && s.click->height && s.calls.display;
+    const bool screen = p->kind == OIC_KIND_DISPLAY && p->show && p->copy && s.click->width && s.click->height && s.calls.value;
     if (p->start && p->stop && (sensor || screen)) return;
     s.plugin = NULL;
     s.click = NULL;
@@ -287,11 +305,9 @@ static void withdraw(void) {
 }
 /* Éteint et endort la Click, qu'elle réponde encore ou non : à faire avant de lâcher son pilote. */
 static void halt(void) {
+    xSemaphoreTake(s_draw, portMAX_DELAY);
     if (s.live) s.plugin->stop();
     s.live = false;
-    xSemaphoreTake(s_draw, portMAX_DELAY);
-    oic_panel_free(s.panel);
-    s.panel = NULL;
     xSemaphoreGive(s_draw);
 }
 static bool store(const char *data, size_t len, void *ctx) { (void)ctx; return !s.stopping && oic_store_write(data, len); }
@@ -319,18 +335,6 @@ static void run(void) {
     halt();   /* perdue puis retrouvée : son écran repart de zéro */
     if (!s.plugin->start()) { set_state(OIC_STATE_MISSING); return; }
     s.live = true;
-    if (s.click->width) {
-        oic_panel_t *panel = oic_panel_new(s.plugin, s.click->width, s.click->height, OIC_SCREENS, OIC_SCREEN_COUNT);
-        if (!panel) {
-            ESP_LOGE(TAG, "%s : aucun écran de %u x %u, ou pas assez de mémoire", s.click->name, s.click->width, s.click->height);
-            halt();
-            set_state(OIC_STATE_MISSING);
-            return;
-        }
-        xSemaphoreTake(s_draw, portMAX_DELAY);
-        s.panel = panel;
-        xSemaphoreGive(s_draw);
-    }
     ESP_LOGI(TAG, "%s en marche", s.click->name);
     portENTER_CRITICAL(&s_mux);
     strlcpy(s_info.id, s.click->id, sizeof s_info.id);
@@ -400,16 +404,16 @@ static void update(void) {
 
 /* Lit la Click, ou redessine son écran ; à défaut, vérifie qu'elle est là. Faux : raté. */
 static bool visit(float *values) {
-    if (s.panel) {
+    if (s.plugin->show) {
         xSemaphoreTake(s_draw, portMAX_DELAY);
-        const bool ok = oic_panel_tick(s.panel, s.calls.display, (uint32_t)(esp_timer_get_time() / 1000));
+        const bool ok = s.plugin->show((uint32_t)(esp_timer_get_time() / 1000));
         xSemaphoreGive(s_draw);
         return ok;
     }
     return s.plugin->read ? s.plugin->read(values) : !s.click->i2c_address || answers(s.click->i2c_address);
 }
 static int64_t visit_period_us(void) {
-    return (s.panel ? OIC_VIEW_TICK_MS : s.plugin->read ? s.click->period_s * 1000ll : PRESENCE_MS) * 1000ll;
+    return (s.plugin->show ? OIC_SHOW_MS : s.plugin->read ? s.click->period_s * 1000ll : PRESENCE_MS) * 1000ll;
 }
 
 static void task(void *arg) {
@@ -423,7 +427,7 @@ static void task(void *arg) {
         else { obey(); update(); }   /* l'ordre d'abord : une mise à jour oublierait ceux qui attendent */
         if (s.started) { s.started = false; fails = 0; read_at = 0; }
         if (s.state == OIC_STATE_RUNNING) obey();
-        if (s.state == OIC_STATE_RUNNING && (s.panel || esp_timer_get_time() >= read_at)) {   /* un écran réveillé a du nouveau */
+        if (s.state == OIC_STATE_RUNNING && esp_timer_get_time() >= read_at) {
             read_at = esp_timer_get_time() + visit_period_us();
             if (visit(values)) {
                 fails = 0;
@@ -502,16 +506,15 @@ bool oic_order(uint32_t run, uint32_t entity, float value) {
     if (ok) xSemaphoreGive(s_wake);
     return ok;
 }
-void oic_refresh(void) { if (s_wake && s.panel) xSemaphoreGive(s_wake); }
 uint8_t *oic_screen_copy(uint16_t *width, uint16_t *height) {
     uint8_t *image = NULL;
     if (!s_draw) return NULL;
     xSemaphoreTake(s_draw, portMAX_DELAY);
-    if (s.panel) {
+    if (s.live && s.plugin->copy) {
         *width = s.click->width;
         *height = s.click->height;
         image = malloc(2u * s.click->width * s.click->height);
-        if (image) oic_panel_copy(s.panel, image);
+        if (image && !s.plugin->copy(image)) { free(image); image = NULL; }
     }
     xSemaphoreGive(s_draw);
     return image;

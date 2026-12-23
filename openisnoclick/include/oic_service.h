@@ -17,7 +17,7 @@ typedef struct {
     void (*announce_soon)(void);
     /* Les noms du boîtier. Faux : pas encore connus. */
     bool (*box)(oic_box_t *out);
-    const oic_display_t *display;   /* les écrans du firmware ; NULL : aucune Click à écran */
+    oic_source_t value;   /* la valeur de nos entités (oic_runtime.h) ; NULL : aucune Click à écran */
     const char *nvs_namespace;   /* où retenir ce que Home Assistant connaît (clef « click_ha ») */
 } oic_service_host_t;
 

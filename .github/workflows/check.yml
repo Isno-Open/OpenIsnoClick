@@ -14,9 +14,11 @@ jobs:
       - run: python3 test/test_gen_click.py
       - run: python3 test/test_plugin_tools.py
       - run: test/mutations.sh
-      - name: Les écrans, dessinés par le moteur du firmware
+      - name: Les vues, contre les données publiées de chaque firmware
+        run: python3 tools/gen_screen.py check
+      - name: Les écrans, dessinés par le vrai moteur
         run: test/screen.sh
-      - name: La dalle, qui n'envoie que ce qui change
+      - name: Un écran entier, comme dans son pilote
         run: test/panel/run.sh
       - name: Les annonces Home Assistant
         run: test/ha/run.sh

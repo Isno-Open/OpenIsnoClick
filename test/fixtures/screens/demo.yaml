@@ -4,5 +4,5 @@ items:
   - { type: text, text: ISNO, at: [2, 1] }
   - { type: graph, entity: radio.868.rssi, at: [0, 16], size: [96, 24], range: [-110, -30], color: cyan }
   - { type: text, text: "{room.state} {radio.433.rssi} dBm", at: [2, 45] }
-  - { type: entity, entity: click.illuminance, format: "%.0f lx", at: [2, 60], color_if: { room.alarm: red } }
+  - { type: entity, entity: radio.868.rssi, format: "%.0f dBm", at: [2, 60], color_if: { room.alarm: red } }
   - { type: shutter, entity: room.opening, at: [30, 70], size: [30, 26] }

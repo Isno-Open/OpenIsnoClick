@@ -327,6 +327,7 @@ def generate_c(doc, board, voc):
         "#pragma once", '#include "oic_types.h"', "",
         "/* Classes de Home Assistant (device_class). */"]
     out += ["#define OIC_CLASS_%s %s" % (c_name(c), c_str(c)) for c in list(voc["classes"]) + voc["binary_classes"]]
+    out += ["", "#define OIC_FIRMWARE %s" % c_str(doc["firmware"])]
     out += ["", "/* Ce que le firmware expose, sur cette carte. */", "static const oic_entity_t OIC_FIRMWARE_ENTITIES[] = {"]
     out += [c_entity(e, voc) for e in expand(doc["provides"], board)]
     out += ["};", "#define OIC_FIRMWARE_ENTITY_COUNT (sizeof OIC_FIRMWARE_ENTITIES / sizeof OIC_FIRMWARE_ENTITIES[0])", "",

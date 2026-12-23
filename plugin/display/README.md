@@ -1,0 +1,1 @@
+Ce qui s'ajoute à la colle d'une Click à écran, dans son pilote (`tools/build_plugin.py`) : `oic_view` dessine, `oic_panel` n'envoie que ce qui change, `oic_show` choisit la vue et la lumière, `oic_display` relie le tout au firmware. Les vues viennent de `screens/`. Rien de tout cela n'est dans un firmware.

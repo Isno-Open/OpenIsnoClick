@@ -18,8 +18,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_click as g  # noqa: E402
+import gen_screen  # noqa: E402
 
 PLUGIN = g.ROOT / "plugin"
+DRAWING = PLUGIN / "display"           # ce qui s'ajoute à la colle d'un écran
 ESSAYS = g.ROOT / "test" / "plugin"
 TOOL = "xtensa-esp32s3-elf-"
 IMAGE_FIELDS = ("magic", "abi", "chip", "size", "entry", "ram_src", "ram_addr", "ram_init", "ram_total", "click")
@@ -217,7 +219,7 @@ def sources(click, vendor, out):
 
 
 def includes(vendor):
-    return ["-I%s" % p for p in (PLUGIN, PLUGIN / "mikrosdk", vendor / "include", g.CLICKS)]
+    return ["-I%s" % p for p in (PLUGIN, PLUGIN / "mikrosdk", DRAWING, vendor / "include", g.CLICKS)]
 
 
 def read_head(image):
@@ -237,15 +239,22 @@ def build(click, out):
     names = ['-DOIC_ID="%s"' % click["id"], '-DOIC_VERSION="%s"' % click["driver"]["version"]]
     # Aucun chemin de la machine dans l'image : la même chez tout le monde.
     paths = ["-ffile-prefix-map=%s=." % g.ROOT, "-ffile-prefix-map=%s=." % out.resolve(), "-ffile-prefix-map=%s=." % out]
-    declaration = written(obj / "declaration.c", g.generate_click_c(click, g.vocabulary()))
+    voc = g.vocabulary()
+    ours += [PLUGIN / "image.c", written(obj / "declaration.c", g.generate_click_c(click, voc))]
+    entry = "oic_plugin_entry"
+    if "display" in click:
+        entry = "oic_display_entry"
+        names.append("-DOIC_ENTRY=" + entry)
+        size = (click["display"]["width"], click["display"]["height"])
+        ours += [*sorted(DRAWING.glob("*.c")), written(obj / "shows.c", gen_screen.shows_c(size, voc))]
     objects = []
-    for flags, files in ((CFLAGS, ours + [PLUGIN / "image.c", declaration]), (VENDOR_CFLAGS, theirs)):
+    for flags, files in ((CFLAGS, ours), (VENDOR_CFLAGS, theirs)):
         for f in files:
             objects.append(obj / (f.stem + ".o"))
             run(TOOL + "gcc", *flags, *paths, *names, *includes(vendor), "-include", PLUGIN / "mikrosdk" / "preinit.h", "-DPREINIT_SUPPORTED", "-c", f, "-o", objects[-1])
     elf, image = obj / "plugin.elf", out / (click["id"] + ".oicp")
     run(TOOL + "gcc", "-nostdlib", "-mlongcalls", "-Wl,--gc-sections", "-Wl,--strip-debug", "-Wl,--orphan-handling=error", "-Wl,-T,%s" % (PLUGIN / "plugin.ld"),
-        "-Wl,-e,oic_plugin_entry", *objects, "-lgcc", "-lc", "-o", elf)
+        "-Wl,-e," + entry, *objects, "-lgcc", "-lc", "-o", elf)
     run(TOOL + "objcopy", "-O", "binary", "-j", ".rodata", "-j", ".data", "-j", ".text", elf, image)
     data = image.read_bytes()
     head = read_head(data)

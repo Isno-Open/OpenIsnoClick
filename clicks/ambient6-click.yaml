@@ -14,7 +14,7 @@ mpn: MIKROE-3444
 # Notre pilote : la colle (ambient6-click.c) et, sans une ligne modifiée, le pilote officiel de MikroE, pris à
 # cette version exacte à la construction. Une mise à jour change `commit` et `version`, par une PR.
 driver:
-  version: 1.2.0
+  version: 1.3.0
   repo: MikroElektronika/mikrosdk_click_v2
   path: clicks/ambient6/lib_ambient6
   commit: 5ba6a0493bebab00f9ec135eca3d885e6af70438   # 16/04/2026

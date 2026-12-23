@@ -4,6 +4,7 @@ import importlib.util
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -11,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from test_gen_click import FIX, ROOT, VEML, Base, edit, g, load  # noqa: E402
+from test_gen_click import FIX, ROOT, Base, edit, g, load  # noqa: E402
 
 GENERATOR = Path(os.environ.get("GENERATOR", ROOT / "tools" / "gen_screen.py"))
 spec = importlib.util.spec_from_file_location("gen_screen", GENERATOR)
@@ -33,10 +34,6 @@ class Screens(Base):
 
 
 class Refusals(Screens):
-    def setUp(self):
-        super().setUp()
-        self.entities += [{**e, "name": g.CLICK_PREFIX + e["name"]} for e in g.load_click(VEML, self.voc)["provides"]]
-
     def bad(self, path, value, *needles):
         self.refused(lambda: s.load_screen(self.file("demo.yaml", edit(load(DEMO), path, value)), self.entities), *needles)
 
@@ -70,9 +67,9 @@ class Refusals(Screens):
         self.bad(["items", 4, "entity"], "radio.868.rssi", "n'est pas une ouverture")
         self.bad_item({"type": "text", "text": "{room.state}", "at": [0, 0], "words": {"stopped": "NON"}}, "ne vaut « stopped »")
         self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "empty": "RIEN"}, "demande une entité")
-        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": "stopped"}}, "ne vaut jamais")
-        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": "1"}}, "ne vaut jamais")
-        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.nothing": "on"}}, "entité inconnue")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.state": ["idle", "stopped"]}}, "ne vaut jamais")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.opening": ["1"]}}, "ne vaut jamais")
+        self.bad_item({"type": "text", "text": "ISNO", "at": [0, 0], "when": {"room.nothing": ["on"]}}, "entité inconnue")
 
     def test_place(self):
         self.bad(["items", 1, "at"], [1, 16], "sort de l'écran")
@@ -92,20 +89,51 @@ class Refusals(Screens):
             self.file("screen.yaml", doc)
             self.refused(s.palette, needle)
 
+    def display(self, path=(), value=None, needles=()):
+        """L'exemple de fixtures/display, changé ou non : refusé, ou lu."""
+        folder = Path(self.tmp.name) / "demo"
+        shutil.copytree(FIX / "display" / "demo", folder, dirs_exist_ok=True)
+        if path:
+            (folder / s.DISPLAY).write_text(json.dumps(edit(g.read_yaml(folder / s.DISPLAY), list(path), value)), encoding="utf-8")
+        files = FIX / "entities.yaml", FIX / "board.json"
+        if not needles:
+            return s.load_display(folder, self.voc, files)
+        return self.refused(lambda: s.load_display(folder, self.voc, files), *needles)
+
+    def test_display(self):
+        doc, screens, _ = self.display()
+        self.assertEqual((doc["firmware"], len(screens)), ("demo", 3))
+        for path, value, needle in (
+                (["firmware"], "other", "nom du dossier"), (["source", "commit"], "main", "ne respecte pas"), (["typo"], 1, "champ inconnu"),
+                (["turns", 0, "screen"], "nothing", "pas de vue de ce nom"), (["turns", 0, "screen"], "rest", "jamais montrée : « alert »"),
+                (["turns", 0, "when"], {"room.alarm": ["maybe"]}, "ne vaut jamais « maybe »"), (["turns", 0, "when"], None, "ne viendraient jamais"),
+                (["turns", 2, "when"], {"room.alarm": ["on"]}, "la dalle reste noire"), (["turns", 1, "for_s"], None, "ne dure pas"),
+                (["turns", 1, "changed"], ["room.nothing"], "entité inconnue « room.nothing »"), (["sleep", "wake"], ["room.nothing"], "entité inconnue"),
+                (["sleep", "bright"], {"room.nothing": ["on"]}, "« bright »"), (["sleep", "lit"], {"room.state": ["stopped"]}, "« lit »"),
+                (["sleep", "bright_s"], 700, "va avant")):
+            self.display(path, value, (needle,))
+
+    def test_published(self):
+        """Les entités viennent du dépôt du firmware, au commit déclaré ; les vues, d'une seule taille."""
+        asked = []
+
+        def fake(url, timeout):
+            asked.append(url)
+            return open(FIX / ("board.json" if url.endswith(".json") else "entities.yaml"), "rb")
+        real = s.urllib.request.urlopen, s.SCREENS
+        self.addCleanup(lambda: (setattr(s.urllib.request, "urlopen", real[0]), setattr(s, "SCREENS", real[1])))
+        s.urllib.request.urlopen, s.SCREENS = fake, FIX / "display"
+        self.assertIn('.firmware = "demo"', s.shows_c((24, 20), self.voc))
+        self.assertEqual(asked[0], "https://raw.githubusercontent.com/Isno-Open/Demo/%s/entities.yaml" % ("0" * 40))
+        self.refused(lambda: s.shows_c((96, 96), self.voc), "d'une autre taille")
+
     def test_command(self):
         def run(*args):
             return subprocess.run([sys.executable, str(GENERATOR), *map(str, args)], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(ROOT / "tools")})
-        files, out = (FIX / "entities.yaml", FIX / "board.json", DEMO), Path(self.tmp.name) / "o.c"
-        self.assertIn("entité inconnue « click.illuminance »", run("check", *files).stderr)
-        self.assertEqual(run("check", *files, "--click", "ambient6-click").returncode, 0)
-        self.assertEqual(run("c", out, *files[:2]).returncode, 0)
-        self.assertIn("OIC_SCREEN_COUNT = 0", out.read_text())
-        self.assertIn("en double", run("check", *files, DEMO, "--click", "ambient6-click").stderr)
-        weak = self.file("b.json", json.dumps(edit(self.board, ["mikrobus_link", "max_ma_3v3"], 1)))
-        r = run("c", Path(self.tmp.name) / "no.c", files[0], weak, DEMO, "--click", "ambient6-click")
+        self.assertNotEqual(run("check", "demo", "--entities", "a").returncode, 0)
+        r = run("check", "openprofalux", "--entities", FIX / "entities.yaml", "--board", FIX / "board.json")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("5 mA demandés", r.stderr)
-        self.assertFalse((Path(self.tmp.name) / "no.c").exists())
+        self.assertIn("entité inconnue", r.stderr)
 
 
 class Drawing(Screens):
@@ -159,7 +187,9 @@ class Drawing(Screens):
         self.same({"room.state": "running", "room.opening": 40}, {**at, "text": "A {room.state} {room.opening}"}, "A running 40")
         self.same({"room.state": "running"}, {**at, "text": "{room.state}", "words": {"running": "MARCHE"}}, "MARCHE")
         self.same({"room.state": "idle"}, {**at, "text": "{room.state}", "words": {"running": "MARCHE"}}, "idle")
-        self.same({"room.state": 7}, {**at, "text": "{room.state}"}, "--")
+        self.same({"room.state": "new"}, {**at, "text": "{room.state}", "words": {"running": "MARCHE"}}, "new")   # un firmware plus récent
+        for value, shown in ((0.05, "0.05"), (1234.5, "1234.50"), (-0.004, "0.00"), (-3.14159, "-3.14"), (99.999, "100.00")):
+            self.same({"radio.868.rssi": value}, {**number, "format": "%.2f"}, shown)
         self.same({"room.alarm": "on"}, {**at, "text": "{room.alarm}", "words": {"on": "OUI", "off": "NON"}}, "OUI")
         self.same({"room.seen": "14:32"}, {**at, "text": "{room.seen}"}, "14:32")
 
@@ -178,9 +208,12 @@ class Drawing(Screens):
         self.same({"room.seen": "x" * 200}, seen, "x" * 14 + "..")
 
     def test_conditions(self):
-        box = {"type": "box", "at": [0, 0], "size": [4, 4], "when": {"room.state": "running", "room.alarm": "off"}}
+        box = {"type": "box", "at": [0, 0], "size": [4, 4], "when": {"room.state": ["running"], "room.alarm": ["off"]}}
         for state, alarm, seen in (("running", "off", 16), ("idle", "off", 0), ("running", "on", 0), ("running", None, 0)):
             self.assertEqual(len(self.lit(self.draw({"room.state": state, "room.alarm": alarm}, box))), seen)
+        gone = {**box, "when": {"room.opening": ["missing"], "room.state": ["idle", "missing"]}}
+        for state, opening, seen in ((None, None, 16), ("idle", None, 16), ("running", None, 0), ("idle", 0, 0)):
+            self.assertEqual(len(self.lit(self.draw({"room.state": state, "room.opening": opening}, gone))), seen)
         icon = {"type": "icon", "icon": "arrow-up", "at": [0, 0], "color": "green", "color_if": {"room.alarm": "red"}}
         for alarm, color in (("on", RED), ("off", GREEN), (None, GREEN)):
             points = self.lit(self.draw({"room.alarm": alarm}, icon), color)
@@ -273,7 +306,7 @@ class Drawing(Screens):
 
     def test_bands(self):
         """Même image, quelle que soit la hauteur des bandes : rien ne déborde, rien ne manque."""
-        items = [i for i in load(DEMO)["items"] if not i.get("entity", "").startswith("click.")]
+        items = load(DEMO)["items"]
         items += [{"type": "gauge", "entity": "room.opening", "at": [50, 50], "size": [40, 21], "range": [0, 100]},
                   {"type": "icon", "icon": "sun", "at": [79, 3], "scale": 2}, {"type": "text", "text": "Ag", "at": [60, 71], "scale": 3}]
         view = self.show(*items, size=(96, 96))

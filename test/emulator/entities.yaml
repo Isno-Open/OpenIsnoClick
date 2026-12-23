@@ -1,0 +1,7 @@
+# De quoi montrer le volet d'OpenProfalux : le nom d'un vrai firmware, et une poignée de ses entités.
+firmware: openprofalux
+provides:
+  - { name: network.state, kind: enum, values: [setup, searching, connected, fallback], label: { fr: Réseau, en: Network } }
+  - { name: order.shutter, kind: text, label: { fr: Volet, en: Shutter } }
+  - { name: order.opening, kind: number, unit: "%", label: { fr: Ouverture, en: Opening } }
+  - { name: order.move, kind: enum, values: [still, opening, closing], label: { fr: Mouvement, en: Movement } }

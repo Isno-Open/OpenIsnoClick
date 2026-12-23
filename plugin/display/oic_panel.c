@@ -1,7 +1,6 @@
 /* Voir oic_panel.h. */
 #include "oic_panel.h"
 
-#include <stdlib.h>
 #include <string.h>
 
 #define BAND_ROWS 8   /* une bande en mémoire : 1,5 Ko pour 96 points de large */
@@ -22,15 +21,15 @@ struct oic_panel {
 static size_t bands(const oic_panel_t *p) { return (p->height + BAND_ROWS - 1u) / BAND_ROWS; }
 
 oic_panel_t *oic_panel_new(const oic_plugin_t *plugin, uint16_t width, uint16_t height, const oic_screen_t *screens, size_t count) {
-    oic_panel_t *p = calloc(1, sizeof *p + count * sizeof p->views[0]);
+    oic_panel_t *p = oic_alloc(sizeof *p + count * sizeof p->views[0]);
     if (!p) return NULL;
     p->plugin = plugin;
     p->width = width;
     p->height = height;
     p->brightness = UNKNOWN;
-    p->band = malloc(2u * width * BAND_ROWS);
-    p->sums = malloc(bands(p) * sizeof *p->sums);
-    p->sent = calloc(bands(p), sizeof *p->sent);
+    p->band = oic_alloc(2u * width * BAND_ROWS);
+    p->sums = oic_alloc(bands(p) * sizeof *p->sums);
+    p->sent = oic_alloc(bands(p) * sizeof *p->sent);
     bool ok = p->band && p->sums && p->sent;
     for (size_t i = 0; ok && i < count; i++) {
         if (screens[i].width != width || screens[i].height != height) continue;
@@ -44,11 +43,11 @@ oic_panel_t *oic_panel_new(const oic_plugin_t *plugin, uint16_t width, uint16_t 
 }
 void oic_panel_free(oic_panel_t *p) {
     if (!p) return;
-    for (size_t i = 0; i < p->count; i++) free(p->views[i].view);
-    free(p->band);
-    free(p->sums);
-    free(p->sent);
-    free(p);
+    for (size_t i = 0; i < p->count; i++) oic_release(p->views[i].view);
+    oic_release(p->band);
+    oic_release(p->sums);
+    oic_release(p->sent);
+    oic_release(p);
 }
 
 static uint32_t fingerprint(const uint8_t *data, size_t len) {   /* FNV-1a */
@@ -71,10 +70,8 @@ static bool send(oic_panel_t *p, const oic_view_t *view) {
     return true;
 }
 
-bool oic_panel_tick(oic_panel_t *p, const oic_display_t *display, uint32_t now_ms) {
-    for (size_t i = 0; i < p->count; i++) oic_view_update(p->views[i].view, display->source, display->ctx, now_ms);
-    uint8_t brightness = 0;
-    const char *name = display->pick(&brightness, display->ctx);
+bool oic_panel_tick(oic_panel_t *p, oic_source_t source, const char *name, uint8_t brightness, uint32_t now_ms) {
+    for (size_t i = 0; i < p->count; i++) oic_view_update(p->views[i].view, source, now_ms);
     const oic_view_t *view = NULL;
     for (size_t i = 0; name && i < p->count; i++) if (strcmp(p->views[i].name, name) == 0) view = p->views[i].view;
     if (!view) brightness = 0;   /* un nom inconnu, ou rien à montrer : éteinte plutôt qu'une image fausse */
