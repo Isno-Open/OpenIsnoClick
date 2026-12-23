@@ -1,0 +1,3 @@
+# Comme les firmwares hôtes : optimisé pour la taille, le compilateur fond les fonctions les unes dans les autres.
+# En mode débogage, il ne le fait pas, et test/iram.py ne verrait pas une fonction sortie de la mémoire vive.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
