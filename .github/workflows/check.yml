@@ -22,6 +22,8 @@ jobs:
         run: test/panel/run.sh
       - name: Les annonces Home Assistant
         run: test/ha/run.sh
+      - name: Quand une mesure part vers Home Assistant
+        run: test/send/run.sh
       - name: Les pilotes sur le poste, avec le code de MikroE et une puce simulée
         run: test/plugin/run.sh
       - name: Ce que l'essai commun refuse

@@ -32,8 +32,13 @@ void oic_service_announce(void);
 bool oic_service_message(const char *topic, size_t topic_len, const char *data, size_t len);
 /* Le même ordre, venu de l'interface : `value` comme dans MQTT. Faux : entité inconnue, ou valeur refusée. */
 bool oic_service_order(const char *slug, const char *value);
+/* Quand envoyer les mesures à Home Assistant (oic_send.h). `slug` vide : au moins toutes les `value` secondes ; sinon, dès que
+ * cette mesure change de `value`, dans son unité (0 : pas de seuil). Retenu pour cette Click. Faux : aucune mesure en marche,
+ * mesure inconnue, ou valeur refusée. */
+bool oic_service_send(const char *slug, const char *value);
 /* {"choice","state","id","name","values":[{"label","label_en","value","unit"}]} ; une entité qui se commande a en plus
- * "order" (son nom, pour oic_service_order) et "kind" (switch, number ou light). À libérer ; NULL sans mémoire. */
+ * "order" (son nom, pour oic_service_order) et "kind" (switch, number ou light). Une Click qui mesure a "send_every", et ses
+ * mesures en nombre "slug" et "send_change" (oic_service_send). À libérer ; NULL sans mémoire. */
 char *oic_service_status_json(void);
 /* {"clicks":[{"id","name"}]} : les Click publiées qui marchent sur cette carte, lues à l'instant. À libérer ; NULL si
  * l'index n'a pas pu être lu. Prend quelques secondes, dans une tâche à elle : la pile de l'appelant ne compte pas. */

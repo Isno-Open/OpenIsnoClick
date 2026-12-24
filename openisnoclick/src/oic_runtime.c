@@ -38,6 +38,7 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) { (void)id; (
 void oic_stop(void) {}
 void oic_network_ready(void) {}
 void oic_read_soon(void) {}
+void oic_read_pace(uint32_t ms) { (void)ms; }
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
 bool oic_order(uint32_t run, uint32_t entity, float value) { (void)run; (void)entity; (void)value; return false; }
 bool oic_info(oic_info_t *out) { (void)out; return false; }
@@ -107,6 +108,7 @@ static struct {
     SemaphoreHandle_t done;
     volatile bool stopping, online;
     volatile bool soon;                /* oic_read_soon */
+    volatile uint32_t pace_ms;         /* oic_read_pace */
     bool live;                         /* le pilote a démarré et n'a pas été arrêté, même si sa carte ne répond plus */
     bool started;                      /* vient de se mettre en marche : lire tout de suite */
     volatile oic_state_t state;
@@ -450,7 +452,9 @@ static void task(void *arg) {
         if (s.state == OIC_STATE_RUNNING) obey();
         const int64_t now = esp_timer_get_time();
         const bool due = s.state == OIC_STATE_RUNNING && now >= read_at;
-        const bool asked = s.state == OIC_STATE_RUNNING && s.soon && !screen() && s.plugin->read && now - visited >= SOON_US;
+        const bool readable = s.state == OIC_STATE_RUNNING && !screen() && s.plugin->read;
+        const int64_t pace = readable ? s.pace_ms * 1000ll : 0;
+        const bool asked = readable && ((s.soon && now - visited >= SOON_US) || (pace && now - visited >= pace));
         s.soon = false;
         if (due || asked) {
             visited = now;
@@ -463,7 +467,9 @@ static void task(void *arg) {
                 lost();
             }
         }
-        const int64_t left_ms = s.state == OIC_STATE_RUNNING ? (read_at - esp_timer_get_time()) / 1000 : SEARCH_PERIOD_MS;
+        int64_t next = read_at;
+        if (pace && visited + pace < next) next = visited + pace;
+        const int64_t left_ms = s.state == OIC_STATE_RUNNING ? (next - esp_timer_get_time()) / 1000 : SEARCH_PERIOD_MS;
         xSemaphoreTake(s_wake, pdMS_TO_TICKS(left_ms > 0 ? left_ms : 1));
     }
     halt();
@@ -528,6 +534,10 @@ void oic_read_soon(void) {
     if (s.state != OIC_STATE_RUNNING) return;
     s.soon = true;
     xSemaphoreGive(s_wake);
+}
+void oic_read_pace(uint32_t ms) {
+    s.pace_ms = ms;
+    if (s_wake) xSemaphoreGive(s_wake);
 }
 bool oic_order(uint32_t run, uint32_t entity, float value) {
     portENTER_CRITICAL(&s_mux);

@@ -2,15 +2,18 @@
 #include "oic_service.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/lock.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "oic_send.h"
 
 #define ONLINE         "online"
 #define OFFLINE        "offline"
@@ -18,9 +21,10 @@
 #define MEASURES_MAX   8              /* le schéma en refuse davantage */
 #define NVS_ANNOUNCED  "click_ha"
 #define NVS_SETTINGS   "click_set"   /* les réglages d'écran : « off_after=5,screen=60 » */
+#define NVS_SEND       "click_send"  /* quand envoyer les mesures (oic_send.h) */
 #define SETTINGS_MAX   (MEASURES_MAX * (OIC_SLUG_MAX + 4))
 #define ANNOUNCED_MAX  (2 * MEASURES_MAX * OIC_ITEM_MAX)   /* celles de la Click, et celles d'une autre encore à effacer */
-#define STATUS_MAX     2400
+#define STATUS_MAX     3200
 #define CATALOG_STEP   2048
 #define CATALOG_STACK  8192           /* une poignée de main TLS */
 
@@ -35,6 +39,9 @@ static const oic_service_host_t *s_host;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static oic_measure_t s_measures[MEASURES_MAX];
 static int s_count;
+static oic_sent_t s_sent[MEASURES_MAX];   /* le dernier envoi de chacune, au même rang */
+static oic_send_t s_send;
+static uint32_t s_period_s;               /* le rythme du pilote ; 0 : rien ne se mesure */
 static uint32_t s_run;
 static char s_choice[OIC_ID_MAX] = OIC_NONE;
 static bool s_place_taken;
@@ -62,6 +69,16 @@ static oic_measure_t measure(const oic_entity_t *e, float value) {
     strlcpy(m.state_class, e->state_class, sizeof m.state_class);
     return m;
 }
+_Static_assert(OIC_SEND_MAX == MEASURES_MAX, "un seuil par mesure");
+static void send_load(const oic_click_t *click, oic_send_t *send) {
+    char text[OIC_SEND_TEXT_MAX];
+    size_t size = sizeof text;
+    nvs_handle_t h;
+    const bool open = nvs_open(s_host->nvs_namespace, NVS_READONLY, &h) == ESP_OK;
+    const bool ok = open && nvs_get_str(h, NVS_SEND, text, &size) == ESP_OK && oic_send_parse(send, text) && strcmp(send->id, click->id) == 0;
+    if (open) nvs_close(h);
+    if (!ok) oic_send_default(send, click->id, click->period_s);
+}
 /* Une mise en marche : toutes ses mesures d'un coup, encore sans valeur. Annoncées une à une, les suivantes passeraient
  * pour parties, et Home Assistant oublierait leurs réglages. */
 static void adopt(const oic_click_t *click, uint32_t run) {
@@ -69,12 +86,18 @@ static void adopt(const oic_click_t *click, uint32_t run) {
     if (!all) return;   /* la prochaine mesure réessaiera */
     const int n = click->entity_count < MEASURES_MAX ? (int)click->entity_count : MEASURES_MAX;
     for (int i = 0; i < n; i++) all[i] = measure(&click->entities[i], NAN);
+    oic_send_t send;
+    send_load(click, &send);
     portENTER_CRITICAL(&s_mux);
     memcpy(s_measures, all, sizeof(oic_measure_t[n]));
+    memset(s_sent, 0, sizeof s_sent);
+    s_send = send;
+    s_period_s = click->period_s;
     s_count = n;
     s_run = run;
     portEXIT_CRITICAL(&s_mux);
     free(all);
+    if (click->period_s) oic_read_pace(oic_send_pace_ms(&send, click->period_s));
 }
 
 static void on_value(const oic_click_t *click, const oic_entity_t *e, float value) {
@@ -87,13 +110,17 @@ static void on_value(const oic_click_t *click, const oic_entity_t *e, float valu
     while (i < s_count && strcmp(s_measures[i].slug, m.slug) != 0) i++;
     const bool known = i < s_count, news = known && isnan(s_measures[i].value) != isnan(value);
     if (known) s_measures[i].value = value;
+    /* Une entité qui se commande dit toujours son état ; une mesure, quand l'utilisateur le veut. */
+    const int64_t now_ms = esp_timer_get_time() / 1000;
+    const bool due = known && !isnan(value) && (news || oic_takes_orders(m.kind) || oic_send_due(&s_send, m.slug, m.kind, &s_sent[i], value, now_ms));
+    if (due) s_sent[i] = (oic_sent_t){ .value = value, .at_ms = now_ms, .ever = true };
     portEXIT_CRITICAL(&s_mux);
     if (!known) return;
     /* Apparue ou disparue : l'annonce complète, par le firmware. Sinon, la seule mesure. */
     if (news) { s_host->announce_soon(); return; }
     oic_box_t box;
     char topic[OIC_TOPIC_MAX], text[OIC_TEXT_MAX];
-    if (isnan(value) || !s_host->box(&box) || !oic_ha_topic(&box, m.slug, topic, sizeof topic)) return;
+    if (!due || !s_host->box(&box) || !oic_ha_topic(&box, m.slug, topic, sizeof topic)) return;
     oic_value_text(&m, text, sizeof text);
     s_host->publish(topic, text);
 }
@@ -116,6 +143,27 @@ bool oic_service_message(const char *topic, size_t topic_len, const char *data, 
     if (!s_host || !s_host->box(&box) || !oic_ha_order_slug(&box, topic, topic_len, slug, sizeof slug)) return false;
     if (!order(slug, data, len)) ESP_LOGW(TAG, "ordre refusé : %s", slug);
     return true;
+}
+bool oic_service_send(const char *slug, const char *value) {
+    char text[OIC_SEND_TEXT_MAX];
+    nvs_handle_t h;
+    portENTER_CRITICAL(&s_mux);
+    oic_send_t send = s_send;
+    const uint32_t period_s = s_period_s, run = s_run;
+    int i = 0;
+    while (i < s_count && strcmp(s_measures[i].slug, slug) != 0) i++;
+    const bool number = i < s_count && s_measures[i].kind == OIC_KIND_NUMBER;
+    portEXIT_CRITICAL(&s_mux);
+    if (!run || !period_s || (*slug ? !number || !oic_send_set_change(&send, slug, value) : !oic_send_set_every(&send, value))) return false;
+    if (!oic_send_print(&send, text, sizeof text) || nvs_open(s_host->nvs_namespace, NVS_READWRITE, &h) != ESP_OK) return false;
+    const bool kept = nvs_set_str(h, NVS_SEND, text) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    portENTER_CRITICAL(&s_mux);
+    const bool same = kept && run == s_run;   /* une autre mise en marche a relu le réglage elle-même */
+    if (same) s_send = send;
+    portEXIT_CRITICAL(&s_mux);
+    if (same) oic_read_pace(oic_send_pace_ms(&send, period_s));
+    return kept;
 }
 static void on_change(void) { s_host->announce_soon(); }
 /* Les réglages d'un écran, les mêmes quel que soit l'écran branché. Une seule clef : la NVS des boîtiers est petite. */
@@ -155,6 +203,7 @@ void oic_service_apply(const oic_service_host_t *host, const char *choice, bool 
     portENTER_CRITICAL(&s_mux);
     s_count = 0;
     s_run = 0;
+    s_period_s = 0;
     strlcpy(s_choice, choice, sizeof s_choice);
     s_place_taken = place_taken;
     portEXIT_CRITICAL(&s_mux);
@@ -229,7 +278,10 @@ void oic_service_announce(void) {
         if (!oic_ha_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)) continue;
         if (isnan(a->m[i].value)) strcpy(a->text, UNKNOWN);   /* l'ancienne valeur, retenue par le broker, ne vaut plus */
         else oic_value_text(&a->m[i], a->text, sizeof a->text);
-        s_host->publish(a->topic, a->text);
+        if (!s_host->publish(a->topic, a->text) || isnan(a->m[i].value)) continue;
+        portENTER_CRITICAL(&s_mux);   /* Home Assistant a celle-ci : c'est d'elle que part le prochain écart */
+        if (a->info.run == s_run) s_sent[i] = (oic_sent_t){ .value = a->m[i].value, .at_ms = esp_timer_get_time() / 1000, .ever = true };
+        portEXIT_CRITICAL(&s_mux);
     }
     free(a);
 }
@@ -241,11 +293,17 @@ char *oic_service_status_json(void) {
     if (!m || !j.out) { free(m); free(j.out); return NULL; }
     const int n = measures(m);
     const bool running = oic_info(&info);
+    portENTER_CRITICAL(&s_mux);
+    const oic_send_t send = s_send;
+    const bool measuring = running && s_run == info.run && s_period_s;
+    portEXIT_CRITICAL(&s_mux);
+    char number[OIC_TEXT_MAX];
     bool first = true;
     oic_json_raw(&j, "{");
     oic_json_field(&j, "choice", s_choice);
     oic_json_field(&j, "state", STATE_NAME[oic_state()]);
     if (running) { oic_json_field(&j, "id", info.id); oic_json_field(&j, "name", info.name); }
+    if (measuring) { snprintf(number, sizeof number, "%u", (unsigned)send.every_s); oic_json_field(&j, "send_every", number); }
     oic_json_raw(&j, ",\"values\":[");
     for (int i = 0; running && i < n; i++) {
         char text[OIC_TEXT_MAX];
@@ -260,6 +318,10 @@ char *oic_service_status_json(void) {
         if (oic_takes_orders(m[i].kind)) {
             oic_json_field(&j, "order", m[i].slug);
             oic_json_field(&j, "kind", oic_ha_component(m[i].kind));
+        } else if (measuring && m[i].kind == OIC_KIND_NUMBER) {
+            snprintf(number, sizeof number, "%.7g", (double)oic_send_change(&send, m[i].slug));
+            oic_json_field(&j, "slug", m[i].slug);
+            oic_json_field(&j, "send_change", number);
         }
         oic_json_raw(&j, "}");
     }
