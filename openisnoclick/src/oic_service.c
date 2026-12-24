@@ -278,7 +278,10 @@ void oic_service_announce(void) {
         if (!oic_ha_topic(&a->box, a->m[i].slug, a->topic, sizeof a->topic)) continue;
         if (isnan(a->m[i].value)) strcpy(a->text, UNKNOWN);   /* l'ancienne valeur, retenue par le broker, ne vaut plus */
         else oic_value_text(&a->m[i], a->text, sizeof a->text);
-        s_host->publish(a->topic, a->text);
+        if (!s_host->publish(a->topic, a->text) || isnan(a->m[i].value)) continue;
+        portENTER_CRITICAL(&s_mux);   /* Home Assistant a celle-ci : c'est d'elle que part le prochain écart */
+        if (a->info.run == s_run) s_sent[i] = (oic_sent_t){ .value = a->m[i].value, .at_ms = esp_timer_get_time() / 1000, .ever = true };
+        portEXIT_CRITICAL(&s_mux);
     }
     free(a);
 }

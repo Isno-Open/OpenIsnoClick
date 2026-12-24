@@ -12,8 +12,9 @@
 #define OIC_SEND_MAX       8        /* les mesures d'une Click : le schéma en refuse davantage */
 #define OIC_SEND_EVERY_MIN 2        /* secondes */
 #define OIC_SEND_EVERY_MAX 3600
+#define OIC_SEND_CHANGE_MIN 0.001f  /* un seuil plus fin ne se retiendrait pas */
 #define OIC_SEND_CHANGE_MAX 1000000
-#define OIC_SEND_WATCH_MS  2000     /* le rythme de lecture quand un seuil attend un changement */
+#define OIC_SEND_WATCH_MS  2000     /* le rythme de lecture dès que l'utilisateur a réglé quelque chose */
 #define OIC_SEND_TEXT_MAX  (OIC_ID_MAX + 8 + OIC_SEND_MAX * (OIC_SLUG_MAX + 16))
 
 typedef struct {
@@ -34,7 +35,8 @@ bool oic_send_set_every(oic_send_t *s, const char *text);
 bool oic_send_set_change(oic_send_t *s, const char *slug, const char *text);
 /* Faut-il envoyer cette valeur maintenant ? Ce qui n'est pas un nombre (mouvement, porte) part à chaque changement. */
 bool oic_send_due(const oic_send_t *s, const char *slug, uint32_t kind, const oic_sent_t *last, float value, int64_t now_ms);
-/* Le rythme de lecture qu'il faut pour tenir ces réglages ; 0 : celui du pilote suffit. */
+/* Le rythme de lecture qu'il faut pour tenir ces réglages ; 0 : celui du pilote suffit. Autre que le sien, un rythme d'envoi
+ * ne tomberait juste que s'il en est un multiple : on lit alors souvent, et l'envoi part à deux secondes près. */
 uint32_t oic_send_pace_ms(const oic_send_t *s, uint32_t period_s);
 /* « ambient6-click;30;illuminance=100 ». Relu, un texte abîmé est refusé en entier. */
 bool oic_send_print(const oic_send_t *s, char *out, size_t cap);
