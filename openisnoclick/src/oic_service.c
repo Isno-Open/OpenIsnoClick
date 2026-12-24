@@ -13,7 +13,27 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "oic_place.h"
 #include "oic_send.h"
+
+bool oic_choice_ok(const char *choice) {
+    const size_t n = choice ? strlen(choice) : 0;
+    return n && n < OIC_ID_MAX && strspn(choice, "abcdefghijklmnopqrstuvwxyz0123456789-") == n;
+}
+
+#if !OIC_HAS_PLACE   /* pas de Click possible : ni tableau, ni tâche, ni annonce */
+
+void oic_service_apply(const oic_service_host_t *host, const char *choice, bool place_taken) { (void)host; (void)choice; (void)place_taken; }
+void oic_service_announce(void) {}
+bool oic_service_message(const char *topic, size_t topic_len, const char *data, size_t len) { (void)topic; (void)topic_len; (void)data; (void)len; return false; }
+bool oic_service_order(const char *slug, const char *value) { (void)slug; (void)value; return false; }
+bool oic_service_send(const char *slug, const char *value) { (void)slug; (void)value; return false; }
+char *oic_service_status_json(void) { return strdup("{\"choice\":\"" OIC_NONE "\",\"state\":\"off\",\"values\":[]}"); }
+char *oic_service_catalog_json(void) { return NULL; }
+char *oic_service_catalog(void) { return NULL; }
+char *oic_service_catalog_known(void) { return NULL; }
+
+#else
 
 #define ONLINE         "online"
 #define OFFLINE        "offline"
@@ -45,11 +65,6 @@ static uint32_t s_period_s;               /* le rythme du pilote ; 0 : rien ne s
 static uint32_t s_run;
 static char s_choice[OIC_ID_MAX] = OIC_NONE;
 static bool s_place_taken;
-
-bool oic_choice_ok(const char *choice) {
-    const size_t n = choice ? strlen(choice) : 0;
-    return n && n < OIC_ID_MAX && strspn(choice, "abcdefghijklmnopqrstuvwxyz0123456789-") == n;
-}
 
 static int measures(oic_measure_t out[MEASURES_MAX]) {
     portENTER_CRITICAL(&s_mux);
@@ -394,3 +409,5 @@ char *oic_service_catalog(void) {
     _lock_release(&s_reading);
     return list;
 }
+
+#endif

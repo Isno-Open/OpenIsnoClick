@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "oic.h"   /* engendré : OIC_PIN_GPIOS, OIC_BOARD_PINS, OIC_MAX_MA_* */
+#include "oic_place.h"
 #include "oic_plugin.h"
 
 #define RELEASES "https://github.com/Isno-Open/OpenIsnoClick/releases/latest/download/"
@@ -32,7 +33,7 @@ bool oic_each_offer(oic_get_t get, oic_on_offer_t on_offer, void *ctx) {
 }
 
 #include "sdkconfig.h"
-#if !CONFIG_IDF_TARGET_ESP32S3 || OIC_BOARD_PINS == 0   /* les pilotes sont compilés pour l'ESP32-S3 (oic_loader.c) */
+#if !OIC_HAS_PLACE
 
 esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) { (void)id; (void)calls; return ESP_ERR_NOT_SUPPORTED; }
 void oic_stop(void) {}
