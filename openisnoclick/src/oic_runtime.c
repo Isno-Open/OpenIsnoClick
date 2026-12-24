@@ -73,7 +73,7 @@ static const char *TAG = "click";
 #define SEARCH_PERIOD_MS 5000
 /* Une Click qui ne fait que recevoir des ordres : le temps entre deux « es-tu toujours là ? ». */
 #define PRESENCE_MS      60000
-#define SOON_US          (2 * 1000000ll)   /* entre deux lectures demandées (oic_read_soon) */
+#define SOON_US          (1500 * 1000ll)   /* entre deux lectures demandées : moins que le rythme d'une page qui relit toutes les 2 s */
 /* Le PWM des pilotes : les derniers du LEDC, les firmwares prennent leurs LED depuis les premiers. */
 #define PWM_TIMER        LEDC_TIMER_3
 #define PWM_CHANNEL      LEDC_CHANNEL_7
@@ -448,18 +448,18 @@ static void task(void *arg) {
         else { obey(); update(); }   /* l'ordre d'abord : une mise à jour oublierait ceux qui attendent */
         if (s.started) { s.started = false; fails = 0; read_at = 0; }
         if (s.state == OIC_STATE_RUNNING) obey();
-        if (s.state == OIC_STATE_RUNNING && s.soon) {
-            s.soon = false;
-            if (!screen() && s.plugin->read && esp_timer_get_time() - visited >= SOON_US) read_at = 0;
-        }
-        if (s.state == OIC_STATE_RUNNING && esp_timer_get_time() >= read_at) {
-            visited = esp_timer_get_time();
-            read_at = visited + visit_period_us();
+        const int64_t now = esp_timer_get_time();
+        const bool due = s.state == OIC_STATE_RUNNING && now >= read_at;
+        const bool asked = s.state == OIC_STATE_RUNNING && s.soon && !screen() && s.plugin->read && now - visited >= SOON_US;
+        s.soon = false;
+        if (due || asked) {
+            visited = now;
+            if (due) read_at = now + visit_period_us();   /* une lecture demandée ne décale pas le rythme */
             if (visit(values)) {
                 fails = 0;
                 for (size_t i = 0; s.plugin->read && i < s.click->entity_count; i++)
                     if (!oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], values[i]);
-            } else if (++fails >= READ_FAILS_MAX) {
+            } else if (due && ++fails >= READ_FAILS_MAX) {   /* demandées, elles se suivent de trop près pour dire la carte perdue */
                 lost();
             }
         }
