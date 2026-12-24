@@ -62,6 +62,9 @@ void oic_network_ready(void);
 /* Quelqu'un regarde : lire la Click maintenant, sans attendre son rythme (period_s, fait pour Home Assistant). Au plus une
  * lecture toutes les 1,5 s, même appelée plus souvent. Sans effet sur un écran ou un relais. Ne bloque pas. */
 void oic_read_soon(void);
+/* Lire le capteur à ce rythme en plus de period_s, pour ne pas manquer un changement ; 0 : period_s seul. Vaut pour la Click
+ * en marche, à redire à chaque mise en marche. */
+void oic_read_pace(uint32_t ms);
 
 /* Commande l'entité de ce rang, dans la mise en marche `run` (oic_info) : un ordre préparé pour une autre est refusé. 0 ou 1 pour une marche-arrêt, 0 à 100 pour un niveau. Rend tout de suite ; le résultat
  * arrive par on_value. Le dernier ordre donné l'emporte. Faux : cette mise en marche est finie. */
