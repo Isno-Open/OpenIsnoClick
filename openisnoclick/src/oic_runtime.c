@@ -37,6 +37,7 @@ bool oic_each_offer(oic_get_t get, oic_on_offer_t on_offer, void *ctx) {
 esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) { (void)id; (void)calls; return ESP_ERR_NOT_SUPPORTED; }
 void oic_stop(void) {}
 void oic_network_ready(void) {}
+void oic_read_soon(void) {}
 oic_state_t oic_state(void) { return OIC_STATE_OFF; }
 bool oic_order(uint32_t run, uint32_t entity, float value) { (void)run; (void)entity; (void)value; return false; }
 bool oic_info(oic_info_t *out) { (void)out; return false; }
@@ -72,6 +73,7 @@ static const char *TAG = "click";
 #define SEARCH_PERIOD_MS 5000
 /* Une Click qui ne fait que recevoir des ordres : le temps entre deux « es-tu toujours là ? ». */
 #define PRESENCE_MS      60000
+#define SOON_US          (1500 * 1000ll)   /* entre deux lectures demandées : moins que le rythme d'une page qui relit toutes les 2 s */
 /* Le PWM des pilotes : les derniers du LEDC, les firmwares prennent leurs LED depuis les premiers. */
 #define PWM_TIMER        LEDC_TIMER_3
 #define PWM_CHANNEL      LEDC_CHANNEL_7
@@ -104,6 +106,7 @@ static struct {
     TaskHandle_t task;
     SemaphoreHandle_t done;
     volatile bool stopping, online;
+    volatile bool soon;                /* oic_read_soon */
     bool live;                         /* le pilote a démarré et n'a pas été arrêté, même si sa carte ne répond plus */
     bool started;                      /* vient de se mettre en marche : lire tout de suite */
     volatile oic_state_t state;
@@ -438,19 +441,25 @@ static void task(void *arg) {
     float values[VALUES_MAX];
     int fails = 0;
     int64_t read_at = 0;   /* un ordre réveille la tâche : il n'avance pas la prochaine lecture */
+    int64_t visited = 0;
     load();
     while (!s.stopping) {
         if (s.state != OIC_STATE_RUNNING) search();
         else { obey(); update(); }   /* l'ordre d'abord : une mise à jour oublierait ceux qui attendent */
         if (s.started) { s.started = false; fails = 0; read_at = 0; }
         if (s.state == OIC_STATE_RUNNING) obey();
-        if (s.state == OIC_STATE_RUNNING && esp_timer_get_time() >= read_at) {
-            read_at = esp_timer_get_time() + visit_period_us();
+        const int64_t now = esp_timer_get_time();
+        const bool due = s.state == OIC_STATE_RUNNING && now >= read_at;
+        const bool asked = s.state == OIC_STATE_RUNNING && s.soon && !screen() && s.plugin->read && now - visited >= SOON_US;
+        s.soon = false;
+        if (due || asked) {
+            visited = now;
+            if (due) read_at = now + visit_period_us();   /* une lecture demandée ne décale pas le rythme */
             if (visit(values)) {
                 fails = 0;
                 for (size_t i = 0; s.plugin->read && i < s.click->entity_count; i++)
                     if (!oic_takes_orders(s.click->entities[i].kind)) s.calls.on_value(s.click, &s.click->entities[i], values[i]);
-            } else if (++fails >= READ_FAILS_MAX) {
+            } else if (due && ++fails >= READ_FAILS_MAX) {   /* demandées, elles se suivent de trop près pour dire la carte perdue */
                 lost();
             }
         }
@@ -514,6 +523,11 @@ esp_err_t oic_start(const char *id, const oic_host_calls_t *calls) {
 void oic_network_ready(void) {
     s.online = true;
     if (s.state == OIC_STATE_WAITING && s_wake) xSemaphoreGive(s_wake);
+}
+void oic_read_soon(void) {
+    if (s.state != OIC_STATE_RUNNING) return;
+    s.soon = true;
+    xSemaphoreGive(s_wake);
 }
 bool oic_order(uint32_t run, uint32_t entity, float value) {
     portENTER_CRITICAL(&s_mux);

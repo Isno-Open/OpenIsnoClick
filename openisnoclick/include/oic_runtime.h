@@ -59,6 +59,9 @@ void oic_stop(void);
 uint8_t *oic_screen_copy(uint16_t *width, uint16_t *height);
 /* Le réseau est là : une recherche en attente reprend aussitôt. */
 void oic_network_ready(void);
+/* Quelqu'un regarde : lire la Click maintenant, sans attendre son rythme (period_s, fait pour Home Assistant). Au plus une
+ * lecture toutes les 1,5 s, même appelée plus souvent. Sans effet sur un écran ou un relais. Ne bloque pas. */
+void oic_read_soon(void);
 
 /* Commande l'entité de ce rang, dans la mise en marche `run` (oic_info) : un ordre préparé pour une autre est refusé. 0 ou 1 pour une marche-arrêt, 0 à 100 pour un niveau. Rend tout de suite ; le résultat
  * arrive par on_value. Le dernier ordre donné l'emporte. Faux : cette mise en marche est finie. */

@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/lock.h>
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -294,12 +295,40 @@ static void catalog_task(void *arg) {
     xSemaphoreGive(c->done);
     vTaskDelete(NULL);
 }
-char *oic_service_catalog_json(void) {
+static _lock_t s_reading;     /* une lecture à la fois : quelques secondes */
+static _lock_t s_known_lock;  /* s_known, le temps d'une copie */
+static char *s_known;         /* la dernière liste lue */
+
+static char *read_catalog(void) {
     if (!s_host) return NULL;
     catalog_t c = { .j = { malloc(CATALOG_STEP), CATALOG_STEP, 0 }, .first = true, .done = xSemaphoreCreateBinary() };
     if (c.j.out && c.done && xTaskCreate(catalog_task, "click_cat", CATALOG_STACK, &c, 3, NULL) == pdPASS) xSemaphoreTake(c.done, portMAX_DELAY);
     if (c.done) vSemaphoreDelete(c.done);
-    if (c.ok) return c.j.out;
-    free(c.j.out);
-    return NULL;
+    if (!c.ok) { free(c.j.out); return NULL; }   /* la liste d'avant reste */
+    char *copy = strdup(c.j.out);
+    _lock_acquire(&s_known_lock);
+    char *old = s_known;
+    if (copy) s_known = copy;
+    _lock_release(&s_known_lock);
+    if (copy) free(old);
+    return c.j.out;
+}
+char *oic_service_catalog_known(void) {
+    _lock_acquire(&s_known_lock);
+    char *copy = s_known ? strdup(s_known) : NULL;
+    _lock_release(&s_known_lock);
+    return copy;
+}
+char *oic_service_catalog_json(void) {
+    _lock_acquire(&s_reading);
+    char *list = read_catalog();
+    _lock_release(&s_reading);
+    return list;
+}
+char *oic_service_catalog(void) {
+    _lock_acquire(&s_reading);   /* une lecture en cours, celle du démarrage par exemple : attendre la sienne */
+    char *list = oic_service_catalog_known();
+    if (!list) list = read_catalog();
+    _lock_release(&s_reading);
+    return list;
 }

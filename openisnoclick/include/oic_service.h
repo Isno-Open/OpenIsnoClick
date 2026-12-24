@@ -38,3 +38,7 @@ char *oic_service_status_json(void);
 /* {"clicks":[{"id","name"}]} : les Click publiées qui marchent sur cette carte, lues à l'instant. À libérer ; NULL si
  * l'index n'a pas pu être lu. Prend quelques secondes, dans une tâche à elle : la pile de l'appelant ne compte pas. */
 char *oic_service_catalog_json(void);
+/* La même liste, retenue depuis sa dernière lecture : lue seulement si elle ne l'a jamais été. Peut donc attendre. */
+char *oic_service_catalog(void);
+/* La liste retenue, sans attendre ; NULL si elle n'a jamais été lue. */
+char *oic_service_catalog_known(void);
